@@ -14,5 +14,6 @@ Juego de cartas por turnos en Next.js: 2 jugadores en un dispositivo, 2 jugadore
 - `lib/config.js`: valores de cartas, reglas e IA. Las cartas y la guía se actualizan solas.
 - `lib/motor.js`: reglas, compartidas por navegador y servidor.
 - `lib/partidas.js`: partidas online. El servidor valida cada jugada y nunca envía la mano del rival.
+- `lib/hub.js`: conexión con el GameHub (sesión, salas y resultados). El juego se sirve en `/cronos`.
 - `components/`: interfaz.
 - `legado/`: versión original en un solo HTML, jugable sin conexión.

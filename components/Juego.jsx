@@ -4,6 +4,7 @@ import { CARTAS, CONFIG, MODOS } from "@/lib/config";
 import { aplicar, crearEstado, efecto, prohibida, sinergia } from "@/lib/motor";
 import { colapsa, elegirIA } from "@/lib/ia";
 import { musica } from "@/lib/musica";
+import { BASE, GAMEHUB } from "@/lib/rutas";
 import { Carta, Dialogo, Escena, Guia, Linea, Marcador, resumen, signo } from "./Piezas";
 
 const recordar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
@@ -14,7 +15,7 @@ const claveSala = (codigo) => `cronos-sala-${codigo}`;
 async function api(ruta, ficha, cuerpo) {
   let r;
   try {
-    r = await fetch(`/api/partidas${ruta}`, {
+    r = await fetch(`${BASE}/api/${ruta}/`, {
       method: cuerpo ? "POST" : "GET", cache: "no-store", signal: AbortSignal.timeout(15000),
       headers: { "Content-Type": "application/json", ...(ficha && { "x-ficha": ficha }) },
       body: cuerpo && JSON.stringify(cuerpo),
@@ -25,8 +26,8 @@ async function api(ruta, ficha, cuerpo) {
   return d;
 }
 
-export default function Juego({ invitacion }) {
-  const [modo, setModo] = useState(invitacion ? "online" : "dos");
+export default function Juego({ invitacion, hub, bots }) {
+  const [modo, setModo] = useState(invitacion || hub ? "online" : "dos");
   const [S, setS] = useState(null);
   const [fin, setFin] = useState(null);
   const [elegida, setElegida] = useState(-1);
@@ -41,28 +42,53 @@ export default function Juego({ invitacion }) {
   const [suena, setSuena] = useState(false);
   // Online
   const [sala, setSala] = useState(null);            // { codigo, ficha }
-  const [red, setRed] = useState({ unido: false, ausente: false, revancha: [false, false] });
+  const [red, setRed] = useState({ unido: false, ausente: false, revancha: [false, false], hub: null });
+  const [salaHub, setSalaHub] = useState(hub);       // código si venimos de una sala del GameHub
+  const [nota, setNota] = useState("");
+  const [sinSesion, setSinSesion] = useState(false);
+  const [eligeBot, setEligeBot] = useState(!!bots);
+  const [enHub, setEnHub] = useState(false);         // servido bajo gamehub.family
   const [error, setError] = useState("");
   const [codigo, setCodigo] = useState(invitacion || "");
   const [ocupado, setOcupado] = useState(false);
   const [copiado, setCopiado] = useState(false);
-  const relojes = useRef([]), ultima = useRef({ version: 0, ronda: 0 }), cambio = useRef(0);
+  const relojes = useRef([]), ultima = useRef({ version: 0, ronda: 0 }), cambio = useRef(0), intento = useRef(0);
 
   const soltar = useCallback(() => { setElegida(-1); setMarcadas(null); }, []);
-  const online = modo === "online", ia = !online && modo !== "dos";
-  const nombre = (q) => (q ? MODOS[modo].nombre : modo === "dos" ? "Jugador 1" : "Tú");
+  const online = modo === "online", enLinea = online || !!sala; // las partidas contra bots con cuenta del hub también van por el servidor
+  const nombre = (q) => (q ? (online && red.hub?.rival) || MODOS[modo].nombre : modo === "dos" ? "Jugador 1" : "Tú");
   const despues = (f, ms) => relojes.current.push(setTimeout(f, ms));
   const parar = () => { relojes.current.forEach(clearTimeout); relojes.current = []; };
 
   /* ── Partidas en este dispositivo ── */
   function empezar(m = modo) {
-    parar(); setSala(null); setError(""); setFin(null); setVerFin(false); soltar(); setModo(m); setPartida((p) => p + 1);
-    if (invitacion || m === "online") history.replaceState(null, "", "/");
+    parar(); intento.current++; setEligeBot(false); setNota(""); setSala(null); setSalaHub(null); setError(""); setFin(null); setVerFin(false); soltar(); setModo(m); setPartida((p) => p + 1);
+    if (invitacion || hub || bots || m === "online") history.replaceState(null, "", `${BASE}/`);
     if (m === "online") { setS(null); setAviso(null); setRelevo(null); setCodigo(""); return; }
+    if (MODOS[m].ia && /(^|\.)gamehub\.family$|^localhost$/.test(location.hostname)) return empezarBot(m);
+    empezarLocal(m);
+  }
+  function empezarLocal(m) {
     const s = crearEstado(CONFIG.ventajaIA[m] || 0);
     setS(s); setAviso(null);
     turnoNuevo(s, m, "inicio");
   }
+  // Con la cuenta del GameHub la partida la arbitra el servidor y cuenta en las estadísticas
+  async function empezarBot(m) {
+    const g = ++intento.current;
+    setS(null); setAviso(null); setRelevo(null); setBloqueado(true);
+    try {
+      const d = await api("bot", null, { bot: m });
+      if (g !== intento.current) return;
+      ultima.current = { version: 0, ronda: 0 };
+      setSala({ codigo: d.vista.codigo, ficha: d.ficha, bot: true }); mostrar(d);
+    } catch (e) {
+      if (g !== intento.current) return;
+      setNota(e.estado === 401 ? "Sin sesión en el GameHub: esta partida no contará en las estadísticas." : "No hay conexión con el servidor: esta partida no contará en las estadísticas.");
+      empezarLocal(m);
+    }
+  }
+  function mostrar(d) { recibir(d.vista); if (d.despues && d.despues.version > d.vista.version) despues(() => recibir(d.despues), 1000); }
   function turnoNuevo(s, m, tipo) {
     soltar();
     if (m === "dos") { setBloqueado(true); setRelevo(tipo); return; }
@@ -79,11 +105,11 @@ export default function Juego({ invitacion }) {
     else turnoNuevo(s, m, "turno");
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!invitacion) empezar("dos"); else { const f = recuerdo(claveSala(invitacion)); if (f) setSala({ codigo: invitacion, ficha: f }); } return parar; }, []);
+  useEffect(() => { setEnHub(/(^|\.)gamehub\.family$/.test(location.hostname)); if (hub) entrarHub(); else if (!invitacion && !bots) empezar("dos"); else { const f = recuerdo(claveSala(invitacion)); if (f) setSala({ codigo: invitacion, ficha: f }); } return parar; }, []);
 
   /* ── Partida online ── */
   const recibir = useCallback((v) => {
-    setRed({ unido: v.unido, ausente: v.ausente, revancha: v.revancha }); setError("");
+    setRed({ unido: v.unido, ausente: v.ausente, revancha: v.revancha, hub: v.hub }); setError("");
     if (v.version <= ultima.current.version) return;
     if (v.ronda !== ultima.current.ronda) { setPartida((p) => p + 1); setVerFin(false); }
     ultima.current = { version: v.version, ronda: v.ronda }; cambio.current = Date.now();
@@ -93,16 +119,16 @@ export default function Juego({ invitacion }) {
   }, [soltar]);
 
   useEffect(() => {
-    if (!sala) return;
+    if (!sala || sala.bot) return;
     let vivo = true, reloj;
     ultima.current = { version: 0, ronda: 0 }; cambio.current = Date.now();
     const ciclo = async () => {
       clearTimeout(reloj);
       if (!document.hidden) {
-        try { const d = await api(`/${sala.codigo}`, sala.ficha); if (vivo) recibir(d.vista); }
+        try { const d = await api(`partidas/${sala.codigo}`, sala.ficha); if (vivo) recibir(d.vista); }
         catch (e) {
           if (!vivo) return;
-          setError(e.message);
+          setError(sala.hub && e.estado === 403 ? "Has abierto esta partida en otro dispositivo o pestaña." : e.message);
           if (e.estado === 404 || e.estado === 403) { try { localStorage.removeItem(claveSala(sala.codigo)); } catch {} setSala(null); setS(null); return; }
         }
       }
@@ -119,18 +145,34 @@ export default function Juego({ invitacion }) {
     try {
       const { ficha, vista } = await api(ruta, cod && recuerdo(claveSala(cod)), cuerpo);
       recordar(claveSala(vista.codigo), ficha);
-      history.replaceState(null, "", `/sala/${vista.codigo}`);
+      history.replaceState(null, "", `${BASE}/sala/${vista.codigo}`);
       setSala({ codigo: vista.codigo, ficha });
     } catch (e) { setError(e.message.replace(" Reintentando…", "")); }
     setOcupado(false);
   }
+  async function entrarHub() {
+    setOcupado(true); setError(""); setSinSesion(false);
+    try {
+      const { ficha } = await api(`hub/${hub}`, recuerdo(claveSala(hub)), {});
+      recordar(claveSala(hub), ficha); setSala({ codigo: hub, ficha, hub: true });
+    } catch (e) { setSinSesion(e.estado === 401); setError(e.message.replace(" Reintentando…", "")); }
+    setOcupado(false);
+  }
   async function enviar(cuerpo) {
     setBloqueado(true); setError("");
-    try { recibir((await api(`/${sala.codigo}`, sala.ficha, cuerpo)).vista); }
+    const g = intento.current;
+    try { const d = await api(`partidas/${sala.codigo}`, sala.ficha, cuerpo); if (g === intento.current) mostrar(d); }
     catch (e) { setError(e.message.replace(" Reintentando…", " Inténtalo de nuevo.")); soltar(); setBloqueado(false); }
   }
+  // Si el resultado contra un bot no llegó al hub, el servidor lo reintenta al consultarlo
+  const falta = !!sala?.bot && !!fin && red.hub?.guardado === false;
+  useEffect(() => {
+    if (!falta) return;
+    const r = setInterval(() => api(`partidas/${sala.codigo}`, sala.ficha).then((d) => recibir(d.vista)).catch(() => {}), 35000);
+    return () => clearInterval(r);
+  }, [falta, sala, recibir]);
   async function compartir() {
-    const url = `${location.origin}/sala/${sala.codigo}`;
+    const url = `${location.origin}${BASE}/sala/${sala.codigo}`;
     if (navigator.share) { try { await navigator.share({ title: "Cronos: Duelo Temporal", text: "Te reto a un duelo", url }); } catch {} return; }
     try { await navigator.clipboard.writeText(url); setCopiado(true); setTimeout(() => setCopiado(false), 2000); } catch { setError(`Copia este enlace: ${url}`); }
   }
@@ -150,9 +192,9 @@ export default function Juego({ invitacion }) {
   useEffect(() => { document.body.dataset.epoca = epoca; }, [epoca]);
 
   const confirmar = (titulo, si) => (!fin && (n > 0 || (online && red.unido && sala)) ? setPregunta({ titulo, si }) : si());
-  const actuar = (a) => (online ? enviar({ accion: "jugar", ...a, version: ultima.current.version }) : ejecutar(S, a, modo));
+  const actuar = (a) => (enLinea ? enviar({ accion: "jugar", ...a, version: ultima.current.version }) : ejecutar(S, a, modo));
   const marcar = (i) => setMarcadas(marcadas.includes(i) ? marcadas.filter((k) => k !== i) : [...marcadas, i]);
-  const espera = online && (!S || !red.unido), tapado = !!relevo || espera;
+  const espera = online && (!S || !red.unido), tapado = !!relevo || espera || eligeBot;
   const q = modo === "dos" ? S?.turno : 0, libre = S && !bloqueado && !fin && q === S.turno && !tapado;
   const oculta = modo === "dos" && bloqueado;
   const descartando = libre && marcadas;
@@ -163,7 +205,7 @@ export default function Juego({ invitacion }) {
 
   return <>
     <header><div className="cab">
-      <h1>Cronos: <span>Duelo Temporal</span></h1>
+      <h1>Cronos: {enHub ? <a href={`${GAMEHUB}/hub`}>‹ GameHub</a> : <span>Duelo Temporal</span>}</h1>
       <label className="modo">Modo <select id="modo" value={modo} onChange={(e) => { const m = e.target.value; confirmar(`¿Cambiar a ${MODOS[m].menu}?`, () => empezar(m)); }}>
         {Object.entries(MODOS).map(([k, m]) => <option key={k} value={k}>{m.menu}</option>)}
       </select></label>
@@ -171,7 +213,7 @@ export default function Juego({ invitacion }) {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" fill="currentColor" /><circle cx="17" cy="16" r="3" fill="currentColor" /><path className="no" d="M3 3l18 18" stroke="#f0604f" strokeWidth="3" /></svg>
       </button>
       <button className="boton" id="bReglas" onClick={() => setVerGuia(true)}>Reglas</button>
-      <button className="boton" id="bNueva" onClick={() => confirmar("¿Empezar otra partida?", () => empezar())}>Nueva partida</button>
+      {!salaHub && <button className="boton" id="bNueva" onClick={() => confirmar("¿Empezar otra partida?", () => empezar())}>Nueva partida</button>}
     </div></header>
 
     <Escena id="fondo" />
@@ -192,7 +234,8 @@ export default function Juego({ invitacion }) {
               {colapsa(S, { i: elegida }) && <b className="error"> ¡Colapsarías!</b>}</>
             : <>{linAviso}{linAviso && <br />}
               {error ? <span className="error">{error}</span>
-                : libre ? "Elige una carta de tu mano."
+                : libre ? <>Elige una carta de tu mano.{nota && !n && <><br /><small>{nota}</small></>}</>
+                : !fin && S.turno === 1 && MODOS[modo].ia ? "Pensando su jugada…"
                 : online && !fin && S.turno === 1 ? (red.ausente ? "El rival parece desconectado. Puede volver con el mismo enlace." : "Esperando la jugada del rival…") : null}</>}
         </p>
         <section className="mano" id="mano" aria-label="Mano">
@@ -211,13 +254,24 @@ export default function Juego({ invitacion }) {
     </main>
 
     {tapado && <div id="relevo"><Escena /><div className="panel">
-      {relevo ? <>
+      {eligeBot ? <>
+        <h2>Elige rival</h2>
+        {Object.entries(MODOS).filter(([, m]) => m.ia).map(([k, m], i) => <button key={k} className="boton ancho bot" id={k} onClick={() => empezar(k)}>
+          <b>{i + 1}. {m.nombre}</b><small>{m.guia[0].toUpperCase() + m.guia.slice(1)}</small></button>)}
+      </> : relevo ? <>
         <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M25 10h50M25 90h50M32 10c0 25 36 28 36 40S32 65 32 90M68 10c0 25-36 28-36 40s36 15 36 40" /><path d="M42 80h16" strokeWidth="8" /></svg>
         <h2>{relevo === "inicio" ? "Empieza" : "Turno de"} {nombre(S.turno)}</h2>
         {linAviso && <p>{linAviso}</p>}
         <p>Pasa el dispositivo a {nombre(S.turno)}. Las cartas están ocultas.</p>
         <button className="boton principal" id="relevoBoton" autoFocus onClick={() => { setRelevo(null); setBloqueado(false); }}>Soy {nombre(S.turno)}: ver mis cartas</button>
         {relevo === "inicio" && <button className="boton ancho" id="bOnline" onClick={() => empezar("online")}>¿Tenéis dos dispositivos? Jugar online</button>}
+      </> : salaHub ? <>
+        <h2>Sala {salaHub}</h2>
+        {sala && S ? <p aria-live="polite">{error || `Esperando a ${nombre(1)}. La partida empezará sola cuando entre.`}</p>
+          : error ? <><p className="error" role="alert">{error}</p>
+            {!sinSesion && <button className="boton principal ancho" disabled={ocupado} onClick={entrarHub}>Entrar de nuevo</button>}</>
+          : <p aria-live="polite">Entrando en la sala…</p>}
+        <a className="boton ancho" id="aHub" href={`${GAMEHUB}/${sinSesion ? "login" : "salas"}`}>{sinSesion ? "Iniciar sesión en el GameHub" : "Volver al GameHub"}</a>
       </> : sala ? (S ? <>
         <h2>Partida creada</h2><p>Envía el enlace o este código a tu rival:</p>
         <p className="codigo">{sala.codigo}</p>
@@ -226,13 +280,13 @@ export default function Juego({ invitacion }) {
       </> : <p aria-live="polite">{error || "Conectando con la partida…"}</p>) : invitacion && codigo === invitacion ? <>
         <h2>Te retan a un duelo</h2><p className="codigo">{invitacion}</p>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="boton principal ancho" id="bAceptar" disabled={ocupado} onClick={() => entrar(`/${invitacion}`, { accion: "unir" }, invitacion)}>{ocupado ? "Entrando…" : "Unirme a la partida"}</button>
+        <button className="boton principal ancho" id="bAceptar" disabled={ocupado} onClick={() => entrar(`partidas/${invitacion}`, { accion: "unir" }, invitacion)}>{ocupado ? "Entrando…" : "Unirme a la partida"}</button>
         <button className="enlace" onClick={() => { setCodigo(""); setError(""); }}>Crear otra partida o usar otro código</button>
       </> : <>
         <h2>2 Jugadores online</h2><p>Cada uno juega desde su propio dispositivo.</p>
-        <button className="boton principal ancho" id="bCrear" disabled={ocupado} onClick={() => entrar("", {})}>{ocupado ? "Un momento…" : "Crear partida"}</button>
+        <button className="boton principal ancho" id="bCrear" disabled={ocupado} onClick={() => entrar("partidas", {})}>{ocupado ? "Un momento…" : "Crear partida"}</button>
         <p className="nota">¿Tienes un código?</p>
-        <form className="unirse" onSubmit={(e) => { e.preventDefault(); if (codigo.length === 5) entrar(`/${codigo}`, { accion: "unir" }, codigo); else setError("El código tiene 5 caracteres."); }}>
+        <form className="unirse" onSubmit={(e) => { e.preventDefault(); if (codigo.length === 5) entrar(`partidas/${codigo}`, { accion: "unir" }, codigo); else setError("El código tiene 5 caracteres."); }}>
           <input aria-label="Código de la partida" value={codigo} maxLength={5} autoComplete="off" autoCapitalize="characters" spellCheck={false} onChange={(e) => setCodigo(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} />
           <button className="boton" disabled={ocupado}>Unirme</button>
         </form>
@@ -242,18 +296,20 @@ export default function Juego({ invitacion }) {
 
     <Dialogo abierto={verGuia} alCerrar={() => setVerGuia(false)}><Guia alCerrar={() => setVerGuia(false)} /></Dialogo>
     <Dialogo abierto={!!pregunta} alCerrar={() => setPregunta(null)}>{pregunta && <>
-      <h2>{pregunta.titulo}</h2><p>{online ? "Saldrás de la partida online." : "Se perderá la partida en curso."}</p>
+      <h2>{pregunta.titulo}</h2><p>{salaHub ? "Saldrás de la sala. Puedes volver a entrar desde el GameHub." : online ? "Saldrás de la partida online." : "Se perderá la partida en curso."}</p>
       <div className="pie"><button className="boton principal" id="bSi" onClick={() => { setPregunta(null); pregunta.si(); }}>{online ? "Salir de la partida" : "Empezar partida nueva"}</button>
         <button className="boton" onClick={() => setPregunta(null)}>Seguir jugando</button></div></>}</Dialogo>
     <Dialogo abierto={verFin && !!fin} alCerrar={() => setVerFin(false)}>{fin && S && <>
-      <h2>{modo !== "dos" && fin.gana === 0 ? "¡Has ganado!" : `Gana ${online ? "tu rival" : nombre(fin.gana)}`}</h2>
+      <h2>{modo !== "dos" && fin.gana === 0 ? "¡Has ganado!" : `Gana ${online && !red.hub ? "tu rival" : nombre(fin.gana)}`}</h2>
       <p>{fin.motivo === "puntos" ? `${nombre(fin.gana)}: ${S.j[fin.gana].cronos} Cronos. La meta era ${CONFIG.metaCronos}.`
         : `${nombre(1 - fin.gana)}: ${S.j[1 - fin.gana].paradoja} de Paradoja. La línea temporal ha colapsado.`}</p>
       <div className="tabla"><table style={{ marginTop: 12 }}><thead><tr><th></th><th>Cronos</th><th>Paradoja</th></tr></thead>
         <tbody>{S.j.map((j, k) => <tr key={k}><td>{nombre(k)}</td><td>{j.cronos}</td><td>{j.paradoja}</td></tr>)}</tbody></table></div>
-      {online && red.revancha[1] && !red.revancha[0] && <p style={{ marginTop: 12 }}><b>Tu rival quiere la revancha.</b></p>}
-      <div className="pie">{online
-        ? <button className="boton principal" id="bRevancha" disabled={red.revancha[0]} onClick={() => enviar({ accion: "revancha" })}>{red.revancha[0] ? "Esperando al rival…" : red.revancha[1] ? "Aceptar revancha" : "Pedir revancha"}</button>
+      {red.hub && enLinea && <p style={{ marginTop: 12 }} id="serie">{red.hub.meta > 1 && <><b>Serie: {red.hub.victorias.join(" – ")}</b>{red.hub.terminada ? "." : `. Gana quien llegue a ${red.hub.meta} victorias.`}<br /></>}
+        {red.hub.guardado ? "Resultado guardado en el GameHub." : "Guardando el resultado en el GameHub…"}</p>}
+      {online && !red.hub && red.revancha[1] && !red.revancha[0] && <p style={{ marginTop: 12 }}><b>Tu rival quiere la revancha.</b></p>}
+      <div className="pie">{online && red.hub?.terminada ? <a className="boton principal" id="aFin" href={`${GAMEHUB}/salas`}>Volver al GameHub</a> : online
+        ? <button className="boton principal" id="bRevancha" disabled={red.revancha[0]} onClick={() => enviar({ accion: "revancha" })}>{red.revancha[0] ? "Esperando al rival…" : red.hub ? "Siguiente partida" : red.revancha[1] ? "Aceptar revancha" : "Pedir revancha"}</button>
         : <button className="boton principal" id="bOtra" onClick={() => empezar()}>Jugar otra vez</button>}
         <button className="boton" onClick={() => setVerFin(false)}>Ver el tablero</button></div></>}</Dialogo>
   </>;

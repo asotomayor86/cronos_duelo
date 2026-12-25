@@ -99,11 +99,12 @@ export function Guia({ alCerrar }) {
       <thead><tr><th>Carta</th><th>Época</th><th>Copias</th><th>Cronos</th><th>Paradoja</th><th>Paradoja rival</th></tr></thead>
       <tbody>{cartas.map((c) => <tr key={c.nombre}><td><b>{c.nombre}</b></td><td>{rotulo(c.epoca)}</td><td>{c.copias}</td><td>{signo(c.cronos)}</td><td>{signo(c.paradoja)}</td><td>{signo(c.rival)}</td></tr>)}</tbody>
     </table></div>
-    <h3>Niveles de IA</h3><ul>{Object.entries(MODOS).filter(([, m]) => m.guia).map(([k, m]) =>
-      <li key={k}><b>{m.nombre}:</b> {m.guia} {C.ventajaIA[k] ? <b>Empieza con +{C.ventajaIA[k]} Cronos.</b> : "Sin bonificación."}</li>)}</ul>
-    <p>Todos los niveles usan las mismas cartas y reglas que tú.</p>
+    <h3>Bots, de más fácil a más difícil</h3><ul>{Object.entries(MODOS).filter(([, m]) => m.guia).map(([k, m]) =>
+      <li key={k}><b>{m.nombre}:</b> {m.guia[0].toUpperCase() + m.guia.slice(1)} {C.ventajaIA[k] ? <b>Empieza con +{C.ventajaIA[k]} Cronos.</b> : ""}</li>)}</ul>
+    <p>Todos usan las mismas cartas y reglas que tú. Solo Ragnarbot tiene bonificación. Jugando desde el GameHub con tu cuenta, el resultado cuenta en las estadísticas; las partidas a medias no cuentan.</p>
     <h3>2 Jugadores</h3><ul>
       <li><b>En un dispositivo:</b> tras cada turno, una pantalla oculta las cartas hasta que lo tenga el otro jugador.</li>
-      <li><b>Online:</b> crea una partida y envía el enlace o el código. Cada jugador ve solo su mano. Si se corta la conexión, vuelve a abrir el enlace en el mismo navegador. Las partidas sin actividad caducan a los 2 días.</li></ul>
+      <li><b>Online:</b> crea una partida y envía el enlace o el código. Cada jugador ve solo su mano. Si se corta la conexión, vuelve a abrir el enlace en el mismo navegador. Las partidas sin actividad caducan a los 2 días.</li>
+      <li><b>GameHub:</b> crea allí una sala con dos jugadores. El resultado cuenta en las estadísticas de la familia.</li></ul>
   </>;
 }
