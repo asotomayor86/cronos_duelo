@@ -209,14 +209,14 @@ export default function Juego({ invitacion, hub, bots }) {
   return <>
     <header><div className="cab">
       <h1>Cronos: {enHub ? <a href={`${GAMEHUB}/hub`}>‹ GameHub</a> : <span>Duelo Temporal</span>}</h1>
-      <label className="modo">Modo <select id="modo" value={modo} onChange={(e) => { const m = e.target.value; confirmar(`¿Cambiar a ${MODOS[m].menu}?`, () => empezar(m)); }}>
+      <label className="modo"><span>Modo</span> <select id="modo" value={modo} onChange={(e) => { const m = e.target.value; confirmar(`¿Cambiar a ${MODOS[m].menu}?`, () => empezar(m)); }}>
         {Object.entries(MODOS).map(([k, m]) => <option key={k} value={k}>{m.menu}</option>)}
       </select></label>
       <button className="boton" id="bMusica" aria-pressed={suena} aria-label="Música de coro" title="Música de coro" onClick={() => musica.poner(!musica.suena)}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" fill="currentColor" /><circle cx="17" cy="16" r="3" fill="currentColor" /><path className="no" d="M3 3l18 18" stroke="#f0604f" strokeWidth="3" /></svg>
       </button>
-      <button className="boton" id="bReglas" onClick={() => setVerGuia(true)}>Reglas</button>
-      {!salaHub && <button className="boton" id="bNueva" onClick={() => confirmar("¿Empezar otra partida?", () => empezar())}>Nueva partida</button>}
+      <button className="boton" id="bReglas" aria-label="Reglas" onClick={() => setVerGuia(true)}><span className="largo">Reglas</span><span className="corto">?</span></button>
+      {!salaHub && <button className="boton" id="bNueva" aria-label="Nueva partida" onClick={() => confirmar("¿Empezar otra partida?", () => empezar())}><span className="largo">Nueva partida</span><svg className="corto" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5" /></svg></button>}
     </div></header>
 
     <Escena id="fondo" />

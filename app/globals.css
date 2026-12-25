@@ -115,7 +115,6 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
 th,td{padding:6px 5px;border-bottom:1px solid #cbbfa3;text-align:center}
 th:first-child,td:first-child{text-align:left}
 
-@media(max-width:639px){.modo{flex:1 0 240px;order:3}#bMusica{order:4}main{gap:8px;padding-top:8px}.linea{padding:6px 0 0}.via{min-height:124px;padding:6px 12px}.mano .carta,.dorso{min-height:126px}.mano .carta svg{height:46px}.cab .boton{padding:0 10px}h1{font-size:17px}h1 span{display:block;font-size:14px}}
 @media(min-width:640px){
   h1{font-size:23px}
   main{gap:14px;padding-top:14px}
@@ -155,4 +154,43 @@ h1 a{color:var(--suave);font:400 15px var(--sans);text-decoration:none;white-spa
 .barra.roja.destello{--b:var(--paradoja)}
 .decisivo{color:#fff;font-weight:700}
 @keyframes destello{0%,100%{box-shadow:0 0 0 0 transparent;filter:none}35%{box-shadow:0 0 16px 3px var(--b);filter:brightness(1.35)}}
-@media(max-width:639px){h1 a{display:block;font-size:14px;line-height:1.5;color:var(--oro)}}
+.corto{display:none}
+
+/* ── Móvil: todo cabe en el alto visible y las cartas crecen con el espacio que sobre ── */
+@media(max-width:639px){
+  .largo,.modo>span{display:none}.corto{display:block}
+  body{height:100vh;height:100dvh;min-height:535px}
+  header{padding:calc(5px + env(safe-area-inset-top)) 8px 5px}
+  .cab{flex-wrap:nowrap;gap:6px}
+  h1{flex:0 0 auto;font-size:16px}
+  h1 span,h1 a{display:block;font-size:12px;line-height:1.3}
+  h1 a{font-size:13px;color:var(--oro);padding:2px 0}
+  .modo{flex:1 1 0}.modo select{width:100%;padding:0 4px 0 8px;font-size:14px;text-overflow:ellipsis}
+  .cab .boton,#bMusica{flex:0 0 38px;width:38px;min-height:40px;padding:0;display:grid;place-items:center;font-weight:700;font-size:17px}
+  .cab .boton svg{width:20px}
+  main{min-height:0;gap:6px;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+  .marcadores{gap:6px}
+  .marcador{padding:4px 8px 6px;border-radius:10px}
+  .marcador h2{font-size:14px;margin:0}
+  .dato{margin-top:1px;line-height:1.25}.barra{height:9px}
+  .linea{flex:1 1 124px;min-height:108px;max-height:190px;padding:4px 0 0;justify-content:flex-start}
+  .linea>p{font-size:12px;line-height:18px}
+  .via{flex:1;min-height:0;padding:4px 10px;align-items:stretch}
+  .via .nexo{align-self:center}.vacia{font-size:14px}
+  .jugada{flex-basis:86px;display:flex;flex-direction:column;align-items:center;min-height:0}
+  .jugada .carta{flex:1;min-height:0}
+  .jugada .dueno{font-size:11px;line-height:15px;margin-top:3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .carta .epoca{font-size:11px;line-height:15px}
+  .carta svg,.mini svg,.mano .carta svg{flex:1 1 0;height:auto;min-height:18px;max-height:84px;padding:2px}
+  .carta strong{font-size:12px;min-height:25px;line-height:1.05}.mini strong{font-size:11px;min-height:23px}
+  .detalle{height:54px;min-height:54px;overflow:auto;font-size:13px;line-height:1.25;padding:3px 9px}
+  .mano{flex:2.2 1 218px;min-height:214px;max-height:400px;grid-template-rows:repeat(2,minmax(0,1fr));gap:6px}
+  .mano .carta,.dorso{min-height:0;height:100%}
+  .efectos{padding:0 7px 3px;font-size:11.5px;line-height:13px}
+  .sello{top:17px;line-height:18px}
+  .acciones{gap:6px;min-height:0}.acciones .boton{min-height:0;font-size:14px}.acciones small{font-size:11px}
+  #relevo{padding:calc(60px + env(safe-area-inset-top)) 16px 10px}
+  #relevo .panel{padding:16px 14px;gap:11px}
+  #relevo .panel>svg{width:80px}#relevo h2{font-size:23px}
+  #relevo .bot{min-height:0;padding:6px 12px!important}.bot small{font-size:12px;line-height:1.25}
+}
