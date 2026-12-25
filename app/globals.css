@@ -141,3 +141,4 @@ th:first-child,td:first-child{text-align:left}
 #relevo{grid-template-columns:minmax(0,1fr)}
 #relevo .panel{width:min(100%,420px);justify-self:center;grid-template-columns:minmax(0,1fr)}
 .unirse input{width:0}
+.modo{min-width:0}

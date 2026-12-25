@@ -206,6 +206,7 @@ export default function Juego({ invitacion }) {
         {linAviso && <p>{linAviso}</p>}
         <p>Pasa el dispositivo a {nombre(S.turno)}. Las cartas están ocultas.</p>
         <button className="boton principal" id="relevoBoton" autoFocus onClick={() => { setRelevo(null); setBloqueado(false); }}>Soy {nombre(S.turno)}: ver mis cartas</button>
+        {relevo === "inicio" && <button className="boton ancho" id="bOnline" onClick={() => empezar("online")}>¿Tenéis dos dispositivos? Jugar online</button>}
       </> : sala ? (S ? <>
         <h2>Partida creada</h2><p>Envía el enlace o este código a tu rival:</p>
         <p className="codigo">{sala.codigo}</p>
