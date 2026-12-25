@@ -59,12 +59,12 @@ export function Linea({ linea, nombre, partida }) {
   </section>;
 }
 
-export function Carta({ id, elegida, libre, sinergia, alPulsar }) {
+export function Carta({ id, elegida, marcada, libre, vetada, sinergia, alPulsar }) {
   const c = CARTAS[id];
   const fila = (t, v, bien) => (v ? <div><span>{t}</span><b className={bien ? "bien" : "mal"}>{signo(v)}</b></div> : null);
-  return <button className={`carta ${c.epoca} ${elegida ? "elegida" : ""}`} aria-pressed={elegida} disabled={!libre} onClick={alPulsar}>
+  return <button className={`carta ${c.epoca} ${elegida ? "elegida" : ""} ${marcada ? "marcada" : ""} ${vetada ? "vetada" : ""}`} aria-pressed={!!(elegida || marcada)} disabled={!libre} onClick={alPulsar}>
     <span className="epoca">{rotulo(c.epoca)}</span><Arte id={id} />
-    {sinergia && <span className="sello">+{sinergia.valor}</span>}
+    {marcada ? <span className="sello veto">Descartar</span> : vetada ? <span className="sello veto">No jugable</span> : sinergia && <span className="sello">+{sinergia.valor}</span>}
     <strong>{c.nombre}</strong>
     <span className="efectos">{fila("Cronos", c.cronos, c.cronos > 0)}{fila("Paradoja", c.paradoja, c.paradoja < 0)}{fila("P. rival", c.rival, c.rival > 0)}</span>
   </button>;
@@ -83,10 +83,10 @@ export function Guia({ alCerrar }) {
     <h3>Objetivo</h3><ul>
       <li><b>Victoria por puntos:</b> llega a {C.metaCronos} Cronos y ganas al instante.</li>
       <li><b>Colapso:</b> si llegas a {C.limiteParadoja} de Paradoja, pierdes al instante.</li>
-      <li>Si una misma carta te lleva a ambos límites, manda el colapso y pierdes.</li></ul>
+      {C.descarte !== null && <li><b>Carta no jugable:</b> si una carta te hace llegar a {C.metaCronos} Cronos y también a {C.limiteParadoja} de Paradoja, no puedes jugarla. Juega otra o descártala.</li>}</ul>
     <h3>Tu turno</h3><ul>
       <li>Juega una carta de tu mano en la línea temporal y roba hasta tener {C.cartasEnMano}.</li>
-      {C.descarte !== null && <li>O descarta una carta sin jugarla: {signo(C.descarte)} Paradoja. No entra en la línea.</li>}
+      {C.descarte !== null && <li>O descarta una, varias o todas tus cartas: pulsa Descartar, elige las cartas y pulsa Descartar otra vez. Recibes {signo(C.descarte)} Paradoja en total, robas hasta tener {C.cartasEnMano} y termina tu turno.</li>}
       <li>Empieza un jugador al azar.{C.cronosSegundo ? ` El otro comienza con +${C.cronosSegundo} Cronos.` : ""}</li>
       <li>La Paradoja nunca baja de 0. Si tu mazo se agota, se barajan tus cartas usadas.</li></ul>
     <h3>Sinergias</h3><p>La línea es compartida: también cuentan las cartas del rival.</p><ul>

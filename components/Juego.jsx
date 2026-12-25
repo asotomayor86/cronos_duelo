@@ -1,13 +1,14 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CARTAS, CONFIG, MODOS } from "@/lib/config";
-import { aplicar, crearEstado, efecto, sinergia } from "@/lib/motor";
+import { aplicar, crearEstado, efecto, prohibida, sinergia } from "@/lib/motor";
 import { colapsa, elegirIA } from "@/lib/ia";
 import { musica } from "@/lib/musica";
 import { Carta, Dialogo, Escena, Guia, Linea, Marcador, resumen, signo } from "./Piezas";
 
 const recordar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const recuerdo = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const descartes = (n) => (n > 1 ? `descarta ${n} cartas` : "descarta una carta");
 const claveSala = (codigo) => `cronos-sala-${codigo}`;
 
 async function api(ruta, ficha, cuerpo) {
@@ -29,6 +30,7 @@ export default function Juego({ invitacion }) {
   const [S, setS] = useState(null);
   const [fin, setFin] = useState(null);
   const [elegida, setElegida] = useState(-1);
+  const [marcadas, setMarcadas] = useState(null);    // null, o las cartas elegidas para descartar
   const [bloqueado, setBloqueado] = useState(true);
   const [relevo, setRelevo] = useState(null);        // null | "inicio" | "turno"
   const [aviso, setAviso] = useState(null);          // { quien, texto }
@@ -46,6 +48,7 @@ export default function Juego({ invitacion }) {
   const [copiado, setCopiado] = useState(false);
   const relojes = useRef([]), ultima = useRef({ version: 0, ronda: 0 }), cambio = useRef(0);
 
+  const soltar = useCallback(() => { setElegida(-1); setMarcadas(null); }, []);
   const online = modo === "online", ia = !online && modo !== "dos";
   const nombre = (q) => (q ? MODOS[modo].nombre : modo === "dos" ? "Jugador 1" : "Tú");
   const despues = (f, ms) => relojes.current.push(setTimeout(f, ms));
@@ -53,7 +56,7 @@ export default function Juego({ invitacion }) {
 
   /* ── Partidas en este dispositivo ── */
   function empezar(m = modo) {
-    parar(); setSala(null); setError(""); setFin(null); setVerFin(false); setElegida(-1); setModo(m); setPartida((p) => p + 1);
+    parar(); setSala(null); setError(""); setFin(null); setVerFin(false); soltar(); setModo(m); setPartida((p) => p + 1);
     if (invitacion || m === "online") history.replaceState(null, "", "/");
     if (m === "online") { setS(null); setAviso(null); setRelevo(null); setCodigo(""); return; }
     const s = crearEstado(CONFIG.ventajaIA[m] || 0);
@@ -61,7 +64,7 @@ export default function Juego({ invitacion }) {
     turnoNuevo(s, m, "inicio");
   }
   function turnoNuevo(s, m, tipo) {
-    setElegida(-1);
+    soltar();
     if (m === "dos") { setBloqueado(true); setRelevo(tipo); return; }
     setRelevo(null); setBloqueado(s.turno === 1);
     if (s.turno === 1) despues(() => ejecutar(s, elegirIA(s, m), m), 900);
@@ -69,8 +72,8 @@ export default function Juego({ invitacion }) {
   function ejecutar(antes, a, m) {
     const s = structuredClone(antes), q = s.turno, e = efecto(s, a), id = s.j[q].mano[a.i];
     const f = aplicar(s, a);
-    setAviso({ quien: q, texto: `${a.descarta ? "descarta una carta" : CARTAS[id].nombre}, ${resumen(e)}.` });
-    setElegida(-1); setBloqueado(true); setS(s); setFin(f);
+    setAviso({ quien: q, texto: `${a.descarta ? descartes(a.cartas?.length) : CARTAS[id].nombre}, ${resumen(e)}.` });
+    soltar(); setBloqueado(true); setS(s); setFin(f);
     if (f) despues(() => setVerFin(true), 900);
     else if (m === "dos") despues(() => turnoNuevo(s, m, "turno"), 1100);
     else turnoNuevo(s, m, "turno");
@@ -84,10 +87,10 @@ export default function Juego({ invitacion }) {
     if (v.version <= ultima.current.version) return;
     if (v.ronda !== ultima.current.ronda) { setPartida((p) => p + 1); setVerFin(false); }
     ultima.current = { version: v.version, ronda: v.ronda }; cambio.current = Date.now();
-    setS(v.S); setElegida(-1); setBloqueado(!v.unido || v.S.turno !== 0 || !!v.fin);
-    setAviso(v.ultimo && { quien: v.ultimo.quien, texto: `${v.ultimo.descarta ? "descarta una carta" : CARTAS[v.ultimo.id].nombre}, ${resumen(v.ultimo.efecto)}.` });
+    setS(v.S); soltar(); setBloqueado(!v.unido || v.S.turno !== 0 || !!v.fin);
+    setAviso(v.ultimo && { quien: v.ultimo.quien, texto: `${v.ultimo.descarta ? descartes(+v.ultimo.descarta) : CARTAS[v.ultimo.id].nombre}, ${resumen(v.ultimo.efecto)}.` });
     setFin((antes) => { if (v.fin && !antes) setTimeout(() => setVerFin(true), 900); return v.fin; });
-  }, []);
+  }, [soltar]);
 
   useEffect(() => {
     if (!sala) return;
@@ -124,7 +127,7 @@ export default function Juego({ invitacion }) {
   async function enviar(cuerpo) {
     setBloqueado(true); setError("");
     try { recibir((await api(`/${sala.codigo}`, sala.ficha, cuerpo)).vista); }
-    catch (e) { setError(e.message.replace(" Reintentando…", " Inténtalo de nuevo.")); setElegida(-1); setBloqueado(false); }
+    catch (e) { setError(e.message.replace(" Reintentando…", " Inténtalo de nuevo.")); soltar(); setBloqueado(false); }
   }
   async function compartir() {
     const url = `${location.origin}/sala/${sala.codigo}`;
@@ -147,12 +150,15 @@ export default function Juego({ invitacion }) {
   useEffect(() => { document.body.dataset.epoca = epoca; }, [epoca]);
 
   const confirmar = (titulo, si) => (!fin && (n > 0 || (online && red.unido && sala)) ? setPregunta({ titulo, si }) : si());
-  const jugarCarta = (descarta) => (online ? enviar({ accion: "jugar", i: elegida, descarta, version: ultima.current.version }) : ejecutar(S, { i: elegida, descarta }, modo));
+  const actuar = (a) => (online ? enviar({ accion: "jugar", ...a, version: ultima.current.version }) : ejecutar(S, a, modo));
+  const marcar = (i) => setMarcadas(marcadas.includes(i) ? marcadas.filter((k) => k !== i) : [...marcadas, i]);
   const espera = online && (!S || !red.unido), tapado = !!relevo || espera;
   const q = modo === "dos" ? S?.turno : 0, libre = S && !bloqueado && !fin && q === S.turno && !tapado;
   const oculta = modo === "dos" && bloqueado;
-  const previa = S && elegida >= 0 && libre ? efecto(S, { i: elegida }) : null;
-  const carta = previa && CARTAS[S.j[q].mano[elegida]];
+  const descartando = libre && marcadas;
+  const previa = !libre ? null : marcadas ? (marcadas.length ? efecto(S, { descarta: true }) : null) : elegida >= 0 ? efecto(S, { i: elegida }) : null;
+  const vetada = previa && !marcadas && prohibida(S, elegida);
+  const carta = previa && !marcadas && CARTAS[S.j[q].mano[elegida]];
   const linAviso = aviso && <><b>{nombre(aviso.quien)}:</b> {aviso.texto}</>;
 
   return <>
@@ -179,7 +185,9 @@ export default function Juego({ invitacion }) {
         })}</section>
         <Linea linea={S.linea} nombre={nombre} partida={partida} />
         <p className="detalle" id="detalle" aria-live="polite">
-          {previa ? <><b>{carta.nombre}:</b> {resumen(previa)}.
+          {descartando ? <><b>Descartar:</b> elige una, varias o todas tus cartas y pulsa Descartar. {signo(CONFIG.descarte)} Paradoja en total.</>
+            : vetada ? <><b>{carta.nombre}:</b> <span className="error">no se puede jugar.</span> Llegarías a {CONFIG.metaCronos} Cronos, pero también al límite de Paradoja. Juega otra o descártala.</>
+            : previa ? <><b>{carta.nombre}:</b> {resumen(previa)}.
               {carta.extra > 0 && !previa.sin && ` Con sinergia suma +${carta.extra} Cronos extra.`}
               {colapsa(S, { i: elegida }) && <b className="error"> ¡Colapsarías!</b>}</>
             : <>{linAviso}{linAviso && <br />}
@@ -190,10 +198,13 @@ export default function Juego({ invitacion }) {
         <section className="mano" id="mano" aria-label="Mano">
           {S.j[q].mano.map((id, i) => oculta
             ? <div key={i} className="dorso" role="img" aria-label="Carta oculta" />
-            : <Carta key={i} id={id} elegida={i === elegida} libre={!!libre} sinergia={libre && sinergia(S.linea, id)} alPulsar={() => setElegida(i === elegida ? -1 : i)} />)}
+            : <Carta key={i} id={id} elegida={!marcadas && i === elegida} marcada={descartando && marcadas.includes(i)} libre={!!libre} vetada={libre && !marcadas && prohibida(S, i)} sinergia={libre && !marcadas && sinergia(S.linea, id)} alPulsar={() => (marcadas ? marcar(i) : setElegida(i === elegida ? -1 : i))} />)}
           <div className="acciones">
-            <button className="boton principal" id="bJugar" disabled={!previa} onClick={() => jugarCarta(false)}>Jugar</button>
-            {CONFIG.descarte !== null && <button className="boton" id="bDesc" disabled={!previa} onClick={() => jugarCarta(true)}>Descartar<small>{signo(CONFIG.descarte)} Paradoja</small></button>}
+            {descartando ? <button className="boton" id="bCancelar" onClick={soltar}>Cancelar</button>
+              : <button className="boton principal" id="bJugar" disabled={!previa || vetada} onClick={() => actuar({ i: elegida })}>Jugar</button>}
+            {CONFIG.descarte !== null && <button className={`boton ${descartando ? "principal" : ""}`} id="bDesc" disabled={!libre || (descartando && !marcadas.length)}
+              onClick={() => (descartando ? actuar({ descarta: true, cartas: marcadas }) : (setElegida(-1), setMarcadas([])))}>
+              Descartar<small>{descartando ? `${marcadas.length} de ${S.j[q].mano.length}` : `${signo(CONFIG.descarte)} Paradoja`}</small></button>}
           </div>
         </section>
       </>}

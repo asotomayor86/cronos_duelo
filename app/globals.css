@@ -142,3 +142,6 @@ th:first-child,td:first-child{text-align:left}
 #relevo .panel{width:min(100%,420px);justify-self:center;grid-template-columns:minmax(0,1fr)}
 .unirse input{width:0}
 .modo{min-width:0}
+.sello.veto{background:#a81f16;color:#fff}
+.vetada svg,.vetada strong,.vetada .efectos{opacity:.5}
+.mano .marcada{transform:translateY(-4px);outline:3px solid #f0604f;outline-offset:1px}
