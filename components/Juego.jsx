@@ -10,7 +10,7 @@ import { Carta, Dialogo, Escena, Guia, Linea, Marcador, resumen, signo } from ".
 const recordar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const recuerdo = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const descartes = (n) => (n > 1 ? `descarta ${n} cartas` : "descarta una carta");
-const PAUSA_FINAL = 3800; // ms con la barra decisiva destellando antes de mostrar el resultado
+const PAUSA_FINAL = 2800; // ms para ver la última carta y el destello de la barra decisiva antes de mostrar el resultado
 const claveSala = (codigo) => `cronos-sala-${codigo}`;
 
 async function api(ruta, ficha, cuerpo) {
