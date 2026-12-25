@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cronos: Duelo Temporal</title>
+<style>
+:root{
+  --mesa:#143038; --mesa2:#1b3f49; --borde:#3a6470; --claro:#f4ecd9; --suave:#b4c9cb; --tinta:#1d2a2e;
+  --cronos:#52c878; --paradoja:#f0604f; --oro:#f2c14e;
+  --Pasado:#a85a1a; --Presente:#0f7268; --Futuro:#2a5aa8; --Especial:#7a2bbd;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%}
+html{background:var(--mesa)}
+body{color:var(--claro);font:15px/1.4 var(--sans);min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--oro);outline-offset:2px}
+
+/* Cabecera */
+header{position:sticky;top:0;z-index:20;background:#0e242b;border-bottom:1px solid var(--borde);padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
+.cab{max-width:1080px;margin:auto;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+h1{font:700 19px/1.1 var(--serif);flex:1 1 auto}
+h1 span{font-weight:400;font-style:italic;color:var(--suave)}
+.boton{background:var(--mesa2);border:1px solid var(--borde);border-radius:8px;padding:0 12px;min-height:40px}
+.boton:hover{border-color:var(--suave)}
+#bMusica{width:44px;padding:0;display:grid;place-items:center}
+#bMusica svg{width:22px}
+#bMusica[aria-pressed=true]{color:var(--oro)}
+#bMusica[aria-pressed=true] .no{display:none}
+.principal{background:var(--oro);border-color:var(--oro);color:#2a1e00;font-weight:700}
+.modo{display:flex;align-items:center;gap:8px}
+.modo select{background:var(--claro);color:var(--tinta);border:0;border-radius:8px;min-height:40px;padding:0 10px;font-weight:600;flex:1;min-width:0}
+
+main{max-width:1080px;width:100%;margin:auto;flex:1;display:flex;flex-direction:column;gap:10px;padding:10px 12px calc(12px + env(safe-area-inset-bottom))}
+
+/* Marcadores */
+.marcadores{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.marcador{background:var(--mesa2);border:2px solid transparent;border-radius:12px;padding:8px 10px;min-width:0}
+.marcador.activo{border-color:var(--oro)}
+.marcador h2{font:700 15px/1.2 var(--serif);display:flex;justify-content:space-between;gap:6px;margin-bottom:4px}
+.marcador h2 small{font:600 12px var(--sans);color:var(--oro)}
+.dato{display:flex;justify-content:space-between;font-size:12px;margin-top:4px;font-variant-numeric:tabular-nums}
+.barra{height:12px;background:#0c2027;border-radius:6px;position:relative;overflow:hidden}
+.barra i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;transition:width .4s}
+.barra .previa{opacity:.45}
+.verde i{background:var(--cronos)} .roja i{background:var(--paradoja)}
+
+/* Fondos por época: página, línea temporal y pantalla de relevo */
+.escena{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:inherit}
+#fondo{position:fixed;z-index:-1}
+.escena div{position:absolute;inset:0;opacity:0;transition:opacity 1.2s}
+.escena svg{position:absolute;inset:0;width:100%;height:100%}
+.escena .Pasado{background:linear-gradient(#33201c,#7a3f22 60%,#c9803a)}
+.escena .Presente{background:linear-gradient(#0c2a35,#17606a 65%,#5fae9c)}
+.escena .Futuro{background:linear-gradient(#0a1033,#20397e 60%,#5d7fd6)}
+.escena .Especial{background:linear-gradient(#1c0732,#4d1683 60%,#a24bd8)}
+body[data-epoca=Pasado] .escena .Pasado,body[data-epoca=Presente] .escena .Presente,body[data-epoca=Futuro] .escena .Futuro,body[data-epoca=Especial] .escena .Especial{opacity:1}
+
+/* Línea temporal */
+.linea{position:relative;background:#0f2830;border:1px solid var(--borde);border-radius:12px;padding:8px 0;flex:1 0 auto;display:flex;flex-direction:column;justify-content:center}
+.linea>p{position:relative;align-self:flex-start;margin:0 8px;padding:2px 10px;border-radius:12px;background:#0b2027e0;font-size:13px;color:var(--suave)}
+.linea b{color:var(--claro)}
+.via{position:relative;display:flex;align-items:center;overflow-x:auto;padding:8px 12px;min-height:136px;scrollbar-width:thin;scrollbar-color:var(--borde) transparent}
+.vacia{margin:auto;color:var(--claro);font-style:italic;font-family:var(--serif);text-align:center}
+.nexo{flex:0 0 22px;height:3px;background:var(--borde);position:relative}
+.nexo.sin{flex-basis:44px;height:5px;background:var(--oro)}
+.nexo.sin::after{content:attr(data-v);position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--oro);color:#2a1e00;font:700 12px/20px var(--sans);padding:0 6px;border-radius:10px}
+.jugada{flex:0 0 92px;text-align:center}
+.jugada .dueno{display:inline-block;margin-top:4px;padding:0 8px;border-radius:10px;background:#0b2027e0;font-size:12px;color:var(--claro)}
+.jugada.nueva{animation:entra .45s ease-out}
+@keyframes entra{from{transform:translateY(26px) scale(1.1);opacity:0}}
+
+/* Cartas */
+.carta{--e:var(--Pasado);background:var(--claro);color:var(--tinta);border:0;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;text-align:center;padding:0;width:100%;position:relative;box-shadow:0 2px 0 #0008}
+.carta.Presente{--e:var(--Presente)} .carta.Futuro{--e:var(--Futuro)} .carta.Especial{--e:var(--Especial)}
+.carta .epoca{background:var(--e);color:#fff;font-size:11px;font-weight:600;line-height:18px}
+.carta svg{display:block;width:100%;height:52px;color:var(--e);padding:3px}
+.carta strong{font:700 13px/1.1 var(--serif);padding:0 4px;min-height:30px;display:grid;place-items:center}
+.carta.Especial{background:#ead6fb;box-shadow:0 0 0 2px #c07bff,0 0 14px #a24bf0}
+.mini svg{height:44px} .mini strong{font-size:12px}
+.efectos{padding:2px 8px 6px;font-size:12px;line-height:15px;font-variant-numeric:tabular-nums;margin-top:auto}
+.efectos div{display:flex;justify-content:space-between}
+.efectos b.bien{color:#176b35}.efectos b.mal{color:#a81f16}
+.sello{position:absolute;right:4px;top:22px;background:var(--oro);color:#2a1e00;font:700 12px/20px var(--sans);padding:0 6px;border-radius:10px}
+
+/* Mano */
+.detalle{background:#0b2027e0;border-radius:10px;padding:3px 10px;min-height:45px;font-size:14px;line-height:1.4}
+.mano{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mano .carta{min-height:134px;transition:transform .15s}
+.mano .carta:disabled{filter:saturate(.45) brightness(.72)}
+.mano .elegida{transform:translateY(-4px);outline:3px solid var(--oro);outline-offset:1px}
+.dorso{background:repeating-conic-gradient(from 0deg,#28535f 0 15deg,#214753 15deg 30deg);border:2px solid var(--borde);border-radius:10px;min-height:134px}
+.acciones{display:flex;flex-direction:column;gap:8px}
+.acciones button{flex:1;padding:4px 6px;line-height:1.2}
+.acciones small{display:block;font-size:12px;font-weight:400}
+.acciones button:disabled{background:#1b3f49;border-color:#3a6470;color:#a9bfc2}
+
+/* Relevo: tapa todo salvo la cabecera */
+#relevo{position:fixed;inset:0;z-index:10;background:var(--mesa);display:grid;place-items:center;padding:130px 24px 24px;text-align:center;overflow:auto}
+#relevo[hidden]{display:none}
+#relevo .panel{position:relative;background:#0b2027e6;border-radius:18px;padding:24px 20px;max-width:420px;display:grid;gap:16px;justify-items:center}
+#relevo .panel svg{width:110px;color:var(--oro)}
+#relevo h2{font:700 27px/1.15 var(--serif)}
+#relevo .boton{min-height:52px;padding:0 22px}
+
+/* Diálogos */
+dialog{margin:auto;width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 32px);background:var(--claro);color:var(--tinta);border:0;border-radius:14px;padding:18px;overflow:auto}
+dialog::backdrop{background:#061418cc}
+dialog h2{font:700 23px/1.2 var(--serif);margin-bottom:8px}
+dialog h3{font:700 17px/1.2 var(--serif);margin:16px 0 4px}
+dialog ul{padding-left:20px} dialog li{margin:4px 0}
+dialog .boton:not(.principal){color:var(--claro)}
+.pie{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.cierra{position:sticky;top:0;float:right}
+.tabla{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 5px;border-bottom:1px solid #cbbfa3;text-align:center}
+th:first-child,td:first-child{text-align:left}
+
+@media(max-width:639px){.modo{flex:1 0 240px;order:3}#bMusica{order:4}main{gap:8px;padding-top:8px}.linea{padding:6px 0 0}.via{min-height:124px;padding:6px 12px}.mano .carta,.dorso{min-height:126px}.mano .carta svg{height:46px}.cab .boton{padding:0 10px}h1{font-size:17px}h1 span{display:block;font-size:14px}}
+@media(min-width:640px){
+  h1{font-size:23px}
+  main{gap:14px;padding-top:14px}
+  .marcador{padding:12px 16px}.marcador h2{font-size:18px}.dato{font-size:14px}.barra{height:16px}
+  .linea{flex:0 0 auto}
+  .mano{grid-template-columns:repeat(6,1fr);gap:12px}
+}
+@media(min-width:900px){
+  .mano .carta,.dorso{min-height:200px}.mano .carta svg{height:92px}.mano .carta strong{font-size:16px}
+  .mano .efectos{font-size:14px;line-height:19px}.carta .epoca{font-size:13px;line-height:22px}
+  .jugada{flex-basis:116px}.mini svg{height:62px}.mini strong{font-size:14px}.via{min-height:200px}.sello{top:27px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="cab">
+  <h1>Cronos: <span>Duelo Temporal</span></h1>
+  <label class="modo">Modo <select id="modo"></select></label>
+  <button class="boton" id="bMusica" aria-pressed="false" aria-label="Música de coro" title="Música de coro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3" fill="currentColor"/><circle cx="17" cy="16" r="3" fill="currentColor"/><path class="no" d="M3 3l18 18" stroke="#f0604f" stroke-width="3"/></svg></button>
+  <button class="boton" id="bReglas">Reglas</button>
+  <button class="boton" id="bNueva">Nueva partida</button>
+</div></header>
+
+<div id="fondo" class="escena"></div>
+<main id="tablero">
+  <section class="marcadores" id="marcadores" aria-label="Marcadores"></section>
+  <section class="linea" aria-label="Línea temporal"><div class="escena"></div><p id="pista"></p><div class="via" id="via" tabindex="0"></div></section>
+  <p class="detalle" id="detalle" aria-live="polite"></p>
+  <section class="mano" id="mano" aria-label="Mano"></section>
+</main>
+
+<div id="relevo" hidden><div class="escena"></div><div class="panel">
+  <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M25 10h50M25 90h50M32 10c0 25 36 28 36 40S32 65 32 90M68 10c0 25-36 28-36 40s36 15 36 40"/><path d="M42 80h16" stroke-width="8"/></svg>
+  <h2 id="relevoTitulo"></h2><p id="relevoTexto"></p>
+  <button class="boton principal" id="relevoBoton"></button>
+</div></div>
+
+<dialog id="dReglas"></dialog>
+<dialog id="dFin"></dialog>
+<dialog id="dConfirma"></dialog>
+
+<script>
+"use strict";
+/* ╔══════════════════════════════════════════════════════════════════╗
+   ║  CONFIGURACIÓN: cambia aquí los números. Las cartas, la guía de  ║
+   ║  reglas y la IA se actualizan solas.                             ║
+   ╚══════════════════════════════════════════════════════════════════╝
+   cronos   = Cronos que gana quien la juega
+   paradoja = Paradoja que recibe quien la juega (negativo = la reduce)
+   rival    = Paradoja que recibe el rival
+   extra    = Cronos adicionales si la carta activa una sinergia            */
+const CARTAS = {
+  //            nombre                          época              copias      cronos      paradoja      rival     extra
+  reliquia : { nombre:"Reliquia Antigua",    epoca:"Pasado",    copias:4,  cronos:4,   paradoja: 3,  rival:0,  extra:0 },
+  sabotaje : { nombre:"Sabotaje Histórico",  epoca:"Pasado",    copias:4,  cronos:1,   paradoja: 1,  rival:6,  extra:0 },
+  ancla    : { nombre:"Ancla Temporal",      epoca:"Presente",  copias:4,  cronos:1,   paradoja:-4,  rival:0,  extra:0 },
+  bucle    : { nombre:"Bucle Infinito",      epoca:"Presente",  copias:4,  cronos:3,   paradoja: 2,  rival:0,  extra:1 },
+  anillos  : { nombre:"Anillos Cuánticos",   epoca:"Futuro",    copias:4,  cronos:6,   paradoja: 6,  rival:0,  extra:0 },
+  inversion: { nombre:"Inversión Temporal",  epoca:"Futuro",    copias:4,  cronos:1,   paradoja:-3,  rival:3,  extra:0 },
+  virus    : { nombre:"Virus Cuántico",      epoca:"Especial",  copias:2,  cronos:10,  paradoja: 5,  rival:0,  extra:0 },
+};
+// Texto de la franja superior de las cartas que no son de época
+const ROTULO = { Especial:"Micro" };
+const rotulo = e => ROTULO[e] || e;
+const CONFIG = {
+  metaCronos: 35,          // victoria por puntos
+  limiteParadoja: 25,      // derrota por colapso
+  cartasEnMano: 5,
+  resonancia: 2,           // misma época que la última carta de la línea
+  flujo: 3,                // completar Pasado → Presente → Futuro
+  descarte: -2,            // Paradoja al descartar en vez de jugar (null = sin descarte)
+  cronosSegundo: 1,        // Cronos iniciales de quien juega en segundo lugar
+  ventajaIA: { facil:0, media:0, dificil:0, extremo:3 },   // Cronos iniciales extra de la IA
+};
+const MODOS = {
+  dos:     { menu:"2 Jugadores",               nombre:"Jugador 2" },
+  facil:   { menu:"1 Jugador vs IA Fácil",     nombre:"IA Fácil",   guia:"juega cartas al azar y apenas vigila su Paradoja." },
+  media:   { menu:"1 Jugador vs IA Media",     nombre:"IA Media",   guia:"busca sinergias de época y se estabiliza cuando su Paradoja sube demasiado." },
+  dificil: { menu:"1 Jugador vs IA Difícil",   nombre:"IA Difícil", guia:"evalúa toda su mano en cada turno para sumar Cronos, activar sinergias y presionar tu Paradoja." },
+  extremo: { menu:"1 Jugador vs IA Extremo",   nombre:"IA Extremo", guia:"simula cientos de finales posibles antes de cada jugada, incluido el mejor momento para el Virus Cuántico. No ve tu mano: solo cuenta las cartas ya jugadas." },
+};
+
+/* ───────────── Ilustraciones SVG ───────────── */
+const svg = t => `<svg viewBox="0 0 100 70" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${t}</svg>`;
+const ARTE = {
+  reliquia: svg(`<circle cx="50" cy="22" r="11" fill="#f2b632" stroke="none"/><path d="M50 3v4M31 9l4 3M69 9l-4 3M25 24h6M69 24h6" stroke="#d8921a"/><path d="M50 20 86 64H14z" fill="#e3a659"/><path d="M50 20 62 64H14z" fill="#f3cf93" stroke="none"/><path d="M50 20 86 64H14zM50 20l12 44M41 31h20M32 42h34M23 53h36" stroke-width="2.5"/>`),
+  sabotaje: svg(`<circle cx="50" cy="35" r="29" fill="#fff8e6"/><path d="M50 11v5M50 54v5M26 35h5M69 35h5"/><path d="M50 35 38 24M50 35l4 14" stroke-width="4"/><path d="M66 6 56 20l8 7-9 10 13 8-5 17" stroke="#b3261e" stroke-width="4"/><path d="m80 8 8-4M84 20h9M80 58l9 5" stroke="#b3261e"/>`),
+  ancla: svg(`<circle cx="50" cy="35" r="32" fill="#9fe6da" stroke="none" opacity=".55"/><circle cx="50" cy="35" r="23" fill="#d6fbf4" stroke="none"/><circle cx="50" cy="12" r="6" stroke-width="4"/><path d="M50 18v44M38 26h24M27 42c2 12 11 20 23 20s21-8 23-20M27 42l-5 8M27 42l8 6M73 42l5 8M73 42l-8 6" stroke-width="5"/><path d="M12 14v8M8 18h8M88 12v8M84 16h8" stroke="#d99a1c" stroke-width="2.5"/>`),
+  bucle: svg(`<path d="M50 35C40 18 14 14 14 35s26 17 36 0 36-21 36 0-26 17-36 0z" stroke-width="12"/><path d="M50 35C40 18 14 14 14 35s26 17 36 0 36-21 36 0-26 17-36 0z" stroke="#8be0d2" stroke-width="4"/><circle cx="24" cy="24" r="4" fill="#f2b632" stroke="none"/><circle cx="76" cy="46" r="4" fill="#f2b632" stroke="none"/>`),
+  anillos: svg(`<ellipse cx="50" cy="35" rx="35" ry="11"/><ellipse cx="50" cy="35" rx="35" ry="11" transform="rotate(60 50 35)" stroke="#4f9be8"/><ellipse cx="50" cy="35" rx="35" ry="11" transform="rotate(-60 50 35)" stroke="#8a6be0"/><circle cx="50" cy="35" r="8" fill="#f2b632" stroke-width="2"/><g fill="currentColor" stroke="none"><circle cx="85" cy="35" r="4"/><circle cx="32.5" cy="65" r="4"/><circle cx="32.5" cy="5" r="4"/></g>`),
+  inversion: svg(`<path d="M18 24h56M61 10l15 14-15 14" stroke-width="7"/><path d="M82 47H26M39 33 24 47l15 14" stroke="#e08a1e" stroke-width="7"/>`),
+  virus: svg(`<path d="M50 5v60M20 35h60M29 14l42 42M71 14 29 56" stroke-width="4"/><g fill="#d08bff" stroke-width="2"><circle cx="50" cy="6" r="5"/><circle cx="50" cy="64" r="5"/><circle cx="20" cy="35" r="5"/><circle cx="80" cy="35" r="5"/><circle cx="29" cy="14" r="5"/><circle cx="71" cy="56" r="5"/><circle cx="71" cy="14" r="5"/><circle cx="29" cy="56" r="5"/></g><circle cx="50" cy="35" r="19" fill="#9a3fe0"/><path d="M42 29h6v6h-6zM54 27h5v5h-5zM50 40h7v7h-7z" fill="#f4dcff" stroke="none"/>`),
+};
+
+/* ───────────── Motor de reglas (sin interfaz) ───────────── */
+const baraja = a => { for (let i=a.length-1;i>0;i--){ const j=Math.random()*(i+1)|0; [a[i],a[j]]=[a[j],a[i]]; } return a; };
+const mazoNuevo = () => baraja(Object.entries(CARTAS).flatMap(([id,c]) => Array(c.copias).fill(id)));
+
+function robar(j){
+  while (j.mano.length < CONFIG.cartasEnMano){
+    if (!j.mazo.length){ if (!j.usadas.length) return; j.mazo = baraja(j.usadas); j.usadas = []; }
+    j.mano.push(j.mazo.pop());
+  }
+}
+function crearEstado(ventaja=0){
+  const turno = Math.random()<.5 ? 0 : 1;
+  const j = [0,1].map(() => ({ cronos:0, paradoja:0, mano:[], mazo:mazoNuevo(), usadas:[] }));
+  j[1-turno].cronos += CONFIG.cronosSegundo; j[1].cronos += ventaja;
+  j.forEach(robar);
+  return { j, turno, linea:[] };
+}
+function sinergia(linea, id){
+  const c = CARTAS[id], n = linea.length;
+  if (c.epoca==="Especial" || !n) return null;
+  const ult = CARTAS[linea[n-1].id].epoca;
+  if (ult===c.epoca) return { tipo:"Resonancia", valor:CONFIG.resonancia+c.extra };
+  if (c.epoca==="Futuro" && ult==="Presente" && n>1 && CARTAS[linea[n-2].id].epoca==="Pasado")
+    return { tipo:"Flujo temporal", valor:CONFIG.flujo+c.extra };
+  return null;
+}
+function efecto(s, a){            // a = {i, descarta}
+  if (a.descarta) return { cronos:0, paradoja:CONFIG.descarte, rival:0, sin:null };
+  const id = s.j[s.turno].mano[a.i], c = CARTAS[id], sin = sinergia(s.linea, id);
+  return { cronos:c.cronos+(sin?sin.valor:0), paradoja:c.paradoja, rival:c.rival, sin };
+}
+function aplicar(s, a){           // devuelve null o {gana, motivo}; pasa el turno si nadie gana
+  const q = s.turno, yo = s.j[q], otro = s.j[1-q], e = efecto(s, a), id = yo.mano.splice(a.i,1)[0];
+  yo.usadas.push(id);
+  if (!a.descarta) s.linea.push({ id, quien:q, sin:e.sin });
+  yo.cronos += e.cronos;
+  yo.paradoja = Math.max(0, yo.paradoja+e.paradoja);
+  otro.paradoja = Math.max(0, otro.paradoja+e.rival);
+  if (yo.paradoja >= CONFIG.limiteParadoja) return { gana:1-q, motivo:"colapso" };   // el colapso manda sobre los puntos
+  if (otro.paradoja >= CONFIG.limiteParadoja) return { gana:q, motivo:"colapso" };
+  if (yo.cronos >= CONFIG.metaCronos) return { gana:q, motivo:"puntos" };
+  robar(yo); s.turno = 1-q;
+  return null;
+}
+
+/* ───────────── Inteligencia artificial ───────────── */
+function acciones(s){             // sin repetir cartas iguales
+  const vistas = new Set(), r = [];
+  s.j[s.turno].mano.forEach((id,i) => { if (vistas.has(id)) return; vistas.add(id);
+    r.push({i}); if (CONFIG.descarte!==null) r.push({i,descarta:true}); });
+  return r;
+}
+const mejor = (lista, f) => { let m=null, v=-Infinity; for (const a of lista){ const x=f(a)+Math.random()*.01; if (x>v){v=x;m=a;} } return m; };
+const peligro = p => .35 + 1.8*(p/CONFIG.limiteParadoja)**2;
+const colapsa = (s,a) => s.j[s.turno].paradoja + efecto(s,a).paradoja >= CONFIG.limiteParadoja;
+
+function valorar(s, a){           // valor inmediato de una jugada
+  const yo=s.j[s.turno], otro=s.j[1-s.turno], e=efecto(s,a);
+  const p=Math.max(0,yo.paradoja+e.paradoja), r=otro.paradoja+e.rival;
+  if (p>=CONFIG.limiteParadoja) return -1000;
+  if (r>=CONFIG.limiteParadoja || yo.cronos+e.cronos>=CONFIG.metaCronos) return 1000;
+  let v = e.cronos + e.rival*peligro(r) - (p-yo.paradoja)*peligro(Math.max(p,yo.paradoja));
+  if (a.descarta) v -= CARTAS[yo.mano[a.i]].cronos*.2;
+  return v;
+}
+function simular(s, a, yo){       // reparte lo que no se ve y juega hasta el final
+  const c = { turno:s.turno, linea:s.linea.slice(-2), j:s.j.map((j,k) => {
+    if (k===yo) return { ...j, mano:[...j.mano], mazo:baraja([...j.mazo]), usadas:[...j.usadas] };
+    const oculto = baraja([...j.mano,...j.mazo]);
+    return { ...j, mano:oculto.splice(0,j.mano.length), mazo:oculto, usadas:[...j.usadas] }; }) };
+  let fin = aplicar(c, a), n = 0;
+  while (!fin && n++<80) fin = aplicar(c, mejor(acciones(c), x => valorar(c,x)));
+  return fin ? (fin.gana===yo ? 1 : 0) : .5;
+}
+function elegirIA(s, nivel, ms=350){
+  const todas = acciones(s), jugar = todas.filter(a => !a.descarta), j = s.j[s.turno];
+  const azar = l => l[Math.random()*l.length|0];
+  if (nivel==="facil"){
+    const a = azar(jugar);
+    return colapsa(s,a) && Math.random()<.5 ? azar(todas) : a;
+  }
+  if (nivel==="media"){
+    if (j.paradoja >= CONFIG.limiteParadoja*.6) return mejor(todas, a => { const e=efecto(s,a); return -e.paradoja*3+e.cronos; });
+    return mejor(jugar, a => { const e=efecto(s,a); return (colapsa(s,a)?-100:0)+e.cronos+(e.sin?4:0); });
+  }
+  const directa = mejor(todas, a => valorar(s,a));
+  if (nivel==="dificil" || valorar(s,directa)>=1000) return directa;
+  // Extremo: simulaciones de Monte Carlo sobre las jugadas que no son suicidas
+  const cand = todas.filter(a => !colapsa(s,a)); if (cand.length<2) return directa;
+  const pts = cand.map(a => a.i===directa.i && !a.descarta===!directa.descarta ? 1 : 0), t0 = performance.now();
+  for (let n=0; n<300 && performance.now()-t0<ms; n++) cand.forEach((a,k) => pts[k]+=simular(s,a,s.turno));
+  return cand[pts.indexOf(Math.max(...pts))];
+}
+
+/* ───────────── Interfaz ───────────── */
+const $ = id => document.getElementById(id);
+const signo = n => n>0 ? "+"+n : n<0 ? "−"+(-n) : "0";
+let S, modo="dos", elegida=-1, oculta=false, bloqueado=false, fin=null, aviso="", partida=0;
+const nombre = q => q ? MODOS[modo].nombre : modo==="dos" ? "Jugador 1" : "Tú";
+const contraIA = () => modo!=="dos";
+
+function lineasEfecto(c){
+  const f = (t,v,bien) => v ? `<div><span>${t}</span><b class="${bien?"bien":"mal"}">${signo(v)}</b></div>` : "";
+  return f("Cronos",c.cronos,c.cronos>0)+f("Paradoja",c.paradoja,c.paradoja<0)+f("P. rival",c.rival,c.rival>0);
+}
+function resumen(e){
+  const t = [];
+  if (e.cronos) t.push(`${signo(e.cronos)} Cronos`+(e.sin?` (${e.sin.tipo} ${signo(e.sin.valor)})`:""));
+  if (e.paradoja) t.push(`${signo(e.paradoja)} Paradoja`);
+  if (e.rival) t.push(`${signo(e.rival)} Paradoja al rival`);
+  return t.join(", ");
+}
+function pintar(){
+  const previa = elegida>=0 && !fin ? efecto(S,{i:elegida}) : null;
+  // Marcadores
+  $("marcadores").innerHTML = S.j.map((j,q) => {
+    const mio = q===S.turno, act = mio && !fin;
+    const pc = previa&&mio ? j.cronos+previa.cronos : j.cronos;
+    const pp = previa ? Math.max(0,j.paradoja+(mio?previa.paradoja:previa.rival)) : j.paradoja;
+    const barra = (cl,t,v,p,max) => { const w=x=>Math.min(100,x/max*100);
+      return `<div class="dato"><span>${t}</span><b>${v}${p!==v?" → "+p:""} / ${max}</b></div>
+      <div class="barra ${cl}" role="progressbar" aria-label="${t} de ${nombre(q)}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${Math.min(v,max)}"><i class="previa" style="width:${w(Math.max(v,p))}%"></i><i style="width:${w(Math.min(v,p))}%"></i></div>`; };
+    return `<div class="marcador ${act?"activo":""}"><h2>${nombre(q)}${act?"<small>En turno</small>":""}</h2>
+      ${barra("verde","Cronos",j.cronos,pc,CONFIG.metaCronos)}${barra("roja","Paradoja",j.paradoja,pp,CONFIG.limiteParadoja)}</div>`;
+  }).join("");
+  // Línea temporal
+  const L = S.linea, n = L.length, via = $("via");
+  if (+via.dataset.n!==n || +via.dataset.p!==partida){
+    via.innerHTML = n ? L.map((x,k) => { const c=CARTAS[x.id];
+      return (k?`<span class="nexo ${x.sin?"sin":""}" ${x.sin?`data-v="+${x.sin.valor}" title="${x.sin.tipo}"`:""}></span>`:"")+
+      `<div class="jugada ${k===n-1?"nueva":""}"><div class="carta mini ${c.epoca}"><span class="epoca">${rotulo(c.epoca)}</span>${ARTE[x.id]}<strong>${c.nombre}</strong></div><span class="dueno">${nombre(x.quien)}</span></div>`;
+    }).join("") : `<p class="vacia">La línea temporal está vacía.<br>La primera carta marcará la época.</p>`;
+    via.dataset.n=n; via.dataset.p=partida; via.scrollLeft = via.scrollWidth;
+  }
+  const ult = n && CARTAS[L[n-1].id].epoca, ops = [];
+  if (n && ult!=="Especial") ops.push(`${ult} +${CONFIG.resonancia}`);
+  if (ult==="Presente" && n>1 && CARTAS[L[n-2].id].epoca==="Pasado") ops.push(`Futuro +${CONFIG.flujo}`);
+  $("pista").innerHTML = "Sinergia ahora: "+(ops.length?`<b>${ops.join(" · ")}</b>`:"ninguna");
+  document.body.dataset.epoca = ult||"";
+  // Mano: la del jugador en turno (o siempre la humana contra la IA)
+  const q = contraIA() ? 0 : S.turno, libre = !bloqueado && !fin && q===S.turno;
+  const foco = document.activeElement && document.activeElement.dataset.i;
+  $("mano").innerHTML = S.j[q].mano.map((id,i) => {
+    if (oculta) return `<div class="dorso" role="img" aria-label="Carta oculta"></div>`;
+    const c=CARTAS[id], sin = libre && sinergia(L,id);
+    return `<button class="carta ${c.epoca} ${i===elegida?"elegida":""}" data-i="${i}" aria-pressed="${i===elegida}" ${libre?"":"disabled"}>
+      <span class="epoca">${rotulo(c.epoca)}</span>${ARTE[id]}${sin?`<span class="sello">+${sin.valor}</span>`:""}<strong>${c.nombre}</strong><span class="efectos">${lineasEfecto(c)}</span></button>`;
+  }).join("") + `<div class="acciones"><button class="boton principal" id="bJugar" ${libre&&elegida>=0?"":"disabled"}>Jugar</button>`+
+    (CONFIG.descarte!==null?`<button class="boton" id="bDesc" ${libre&&elegida>=0?"":"disabled"}>Descartar<small>${signo(CONFIG.descarte)} Paradoja</small></button>`:"")+`</div>`;
+  if (foco!==undefined){ const b=$("mano").querySelector(`[data-i="${foco}"]`); if (b) b.focus({preventScroll:true}); }
+  // Texto de ayuda
+  let t = aviso;
+  if (previa){
+    const id=S.j[q].mano[elegida], x=CARTAS[id].extra;
+    t = `<b>${CARTAS[id].nombre}:</b> ${resumen(previa)}.`+(x&&!previa.sin?` Con sinergia suma +${x} Cronos extra.`:"")+
+      (colapsa(S,{i:elegida})?` <b style="color:#ff9d90">¡Colapsarías!</b>`:"");
+  } else if (libre) t = (aviso?aviso+"<br>":"")+"Elige una carta de tu mano.";
+  $("detalle").innerHTML = t;
+}
+
+function empezar(){
+  partida++; fin=null; elegida=-1; aviso=""; $("relevo").hidden=true; $("tablero").inert=false;
+  if ($("dFin").open) $("dFin").close();
+  S = crearEstado(CONFIG.ventajaIA[modo]||0);
+  aviso = `Empieza ${contraIA()&&S.turno===0?"tu turno":nombre(S.turno)}.`;
+  turnoNuevo(true);
+}
+function turnoNuevo(inicio){
+  const g = partida;
+  elegida = -1;
+  if (!contraIA()){
+    bloqueado = oculta = true; pintar();
+    const n = nombre(S.turno);
+    $("relevoTitulo").textContent = inicio ? `Empieza ${n}` : `Turno de ${n}`;
+    $("relevoTexto").innerHTML = (inicio?"":`${aviso}<br><br>`)+`Pasa el dispositivo a ${n}. Las cartas están ocultas.`;
+    $("relevoBoton").textContent = `Soy ${n}: ver mis cartas`;
+    $("relevo").hidden = false; $("tablero").inert = true; $("relevoBoton").focus();
+  } else {
+    oculta = false; bloqueado = S.turno===1; pintar();
+    if (bloqueado) setTimeout(() => { if (g!==partida) return; ejecutar(elegirIA(S,modo)); }, 900);
+  }
+}
+function ejecutar(a){
+  const g=partida, q=S.turno, id=S.j[q].mano[a.i], e=efecto(S,a);
+  aviso = `<b>${nombre(q)}:</b> ${a.descarta?"descarta una carta":CARTAS[id].nombre}, ${resumen(e)}.`;
+  elegida=-1; bloqueado=true; if (!contraIA()) oculta=true;
+  fin = aplicar(S,a); pintar();
+  if (fin) setTimeout(() => { if (g===partida) mostrarFin(); }, 900);
+  else if (contraIA()) turnoNuevo();
+  else setTimeout(() => { if (g===partida) turnoNuevo(); }, 1100);
+}
+function mostrarFin(){
+  const g=fin.gana, p=1-g, tuya=contraIA()&&g===0;
+  const porque = fin.motivo==="puntos"
+    ? `${nombre(g)}: ${S.j[g].cronos} Cronos. La meta era ${CONFIG.metaCronos}.`
+    : `${nombre(p)}: ${S.j[p].paradoja} de Paradoja. Su línea temporal ha colapsado.`;
+  $("dFin").innerHTML = `<h2>${tuya?"¡Has ganado!":"Gana "+nombre(g)}</h2><p>${porque}</p>
+    <div class="tabla"><table style="margin-top:12px"><tr><th></th><th>Cronos</th><th>Paradoja</th></tr>${S.j.map((j,q)=>`<tr><td>${nombre(q)}</td><td>${j.cronos}</td><td>${j.paradoja}</td></tr>`).join("")}</table></div>
+    <div class="pie"><button class="boton principal" data-otra>Jugar otra vez</button><button class="boton" data-cerrar>Ver el tablero</button></div>`;
+  if ($("dReglas").open) $("dReglas").close();
+  if ($("dConfirma").open) $("dConfirma").close();
+  $("dFin").showModal();
+}
+function guia(){
+  const C=CONFIG, filas=Object.values(CARTAS), total=filas.reduce((a,c)=>a+c.copias,0);
+  const extras=filas.filter(c=>c.extra).map(c=>`<li><b>${c.nombre}</b> suma +${c.extra} Cronos extra cuando activa una sinergia.</li>`).join("");
+  $("dReglas").innerHTML = `<button class="boton cierra" data-cerrar>Cerrar</button><h2>Guía de reglas</h2>
+  <h3>Objetivo</h3><ul><li><b>Victoria por puntos:</b> llega a ${C.metaCronos} Cronos y ganas al instante.</li>
+  <li><b>Colapso:</b> si llegas a ${C.limiteParadoja} de Paradoja, pierdes al instante.</li>
+  <li>Si una misma carta te lleva a ambos límites, manda el colapso y pierdes.</li></ul>
+  <h3>Tu turno</h3><ul><li>Juega una carta de tu mano en la línea temporal y roba hasta tener ${C.cartasEnMano}.</li>
+  ${C.descarte!==null?`<li>O descarta una carta sin jugarla: ${signo(C.descarte)} Paradoja. No entra en la línea.</li>`:""}
+  <li>Empieza un jugador al azar.${C.cronosSegundo?` El otro comienza con +${C.cronosSegundo} Cronos.`:""}</li>
+  <li>La Paradoja nunca baja de 0. Si tu mazo se agota, se barajan tus cartas usadas.</li></ul>
+  <h3>Sinergias</h3><p>La línea es compartida: también cuentan las cartas del rival.</p><ul>
+  <li><b>Resonancia, +${C.resonancia} Cronos:</b> tu carta es de la misma época que la última.</li>
+  <li><b>Flujo temporal, +${C.flujo} Cronos:</b> juegas Futuro justo después de Pasado y Presente, en ese orden.</li>${extras}
+  <li>Las cartas especiales (Micro) no activan sinergias y cortan la cadena.</li></ul>
+  <h3>Cartas</h3><p>Cada jugador tiene su propia baraja de ${total} cartas.</p><div class="tabla"><table>
+  <tr><th>Carta</th><th>Época</th><th>Copias</th><th>Cronos</th><th>Paradoja</th><th>Paradoja rival</th></tr>
+  ${filas.map(c=>`<tr><td><b>${c.nombre}</b></td><td>${rotulo(c.epoca)}</td><td>${c.copias}</td><td>${signo(c.cronos)}</td><td>${signo(c.paradoja)}</td><td>${signo(c.rival)}</td></tr>`).join("")}</table></div>
+  <h3>Niveles de IA</h3><ul>${Object.entries(MODOS).filter(([k])=>k!=="dos").map(([k,m])=>`<li><b>${m.nombre}:</b> ${m.guia} ${C.ventajaIA[k]?`<b>Empieza con +${C.ventajaIA[k]} Cronos.</b>`:"Sin bonificación."}</li>`).join("")}</ul>
+  <p>Todos los niveles usan las mismas cartas y reglas que tú.</p>
+  <h3>2 Jugadores</h3><p>Tras cada turno, una pantalla oculta las cartas hasta que el otro jugador tenga el dispositivo.</p>`;
+}
+function confirmar(texto, si, no=()=>{}){
+  if (fin || !S.linea.length) return si();      // nada que perder
+  const d=$("dConfirma");
+  d.innerHTML = `<h2>${texto}</h2><p>Se perderá la partida en curso.</p><div class="pie"><button class="boton principal" value="si">Empezar partida nueva</button><button class="boton" value="no">Seguir jugando</button></div>`;
+  d.returnValue=""; d.onclick = e => { if (e.target.value) d.close(e.target.value); };
+  d.onclose = () => d.returnValue==="si" ? si() : no();
+  d.showModal();
+}
+
+/* ───────────── Fondos ilustrados ───────────── */
+const ESCENAS = (() => {
+  const s = t => `<svg viewBox="0 0 800 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${t}</svg>`;
+  const rect = (x,y,w,h,c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+  const columna = (x,h,rota) => rect(x,370-h,24,h,"#4a2817")+rect(x+5,370-h,3,h,"#6d3d20")+rect(x+14,370-h,3,h,"#6d3d20")+rect(x-5,362,34,10,"#4a2817")+
+    (rota?`<path d="M${x} ${371-h}l7-13 6 7 6-11 5 17z" fill="#4a2817"/>`:rect(x-6,360-h,36,11,"#4a2817"));
+  let ciudad="", torres="";
+  [[0,70,150],[62,58,215],[128,76,120],[196,50,250],[252,72,170],[318,44,290],[368,80,190],[440,56,240],[502,74,140],[568,48,265],[622,70,180],[684,56,225],[736,70,150]].forEach(([x,w,h],k) => {
+    ciudad += rect(x,400-h,w,h,k%2?"#0d3a44":"#124b54");
+    for (let y=412-h;y<385;y+=16) for (let i=x+8;i<x+w-8;i+=13) if ((i*7+y*3+k*5)%11<5) ciudad += rect(i,y,6,8,"#8f8a5c");
+  });
+  [[70,210],[185,150],[330,270],[470,190],[590,240],[715,165]].forEach(([x,h],k) => {
+    torres += `<path d="M${x-26} 400L${x-9} ${400-h}h18L${x+26} 400z" fill="${k%2?"#16296b":"#1b3585"}"/><path d="M${x} ${400-h}v-34" stroke="#9fd0ff" stroke-width="3"/><ellipse cx="${x}" cy="${430-h}" rx="34" ry="8" fill="none" stroke="#7fe3ff" stroke-width="4"/><path d="M${x} ${450-h}V392" stroke="#7fe3ff" stroke-width="2" stroke-dasharray="6 9"/>`;
+  });
+  return {
+    Pasado: s(`<circle cx="430" cy="235" r="62" fill="#f6c667"/><path d="M0 330Q140 285 300 325T620 310T800 325V400H0z" fill="#8f4f28"/><path d="M470 372 590 225 710 372z" fill="#6b3a1e"/><path d="M590 225 710 372H640z" fill="#54301b"/><path d="M0 368Q200 352 420 370T800 364V400H0z" fill="#3a2015"/>`+
+      columna(60,150)+columna(125,150)+rect(48,204,113,16,"#4a2817")+columna(205,95,1)+columna(290,190)+columna(355,190)+rect(278,164,113,17,"#4a2817")+columna(430,70,1)+columna(735,130,1)),
+    Presente: s(`<circle cx="610" cy="70" r="30" fill="#e6f5e8"/>`+ciudad),
+    Futuro: s(`<g fill="#dfeaff"><circle cx="90" cy="60" r="2"/><circle cx="240" cy="110" r="2"/><circle cx="400" cy="40" r="2"/><circle cx="530" cy="95" r="2"/><circle cx="700" cy="120" r="2"/></g><circle cx="600" cy="100" r="42" fill="#f0a35e"/><ellipse cx="600" cy="100" rx="78" ry="14" fill="none" stroke="#ffd9a8" stroke-width="5" transform="rotate(-18 600 100)"/>`+torres+
+      `<path d="M190 400a70 62 0 0 1 140 0zM505 400a60 52 0 0 1 120 0z" fill="#7fe3ff" opacity=".45"/><path d="M0 250q180-50 330 0M480 215q150-45 320 15" fill="none" stroke="#ffe08a" stroke-width="3" stroke-dasharray="26 16"/>`),
+    Especial: s(`<g fill="none" stroke="#e2a8ff" stroke-width="3" opacity=".6">${[40,85,135,190,250,315,385].map((r,i)=>`<circle cx="400" cy="270" r="${r}" stroke-dasharray="${40+i*22} ${14+i*7}"/>`).join("")}</g><g stroke="#ff7ae0" stroke-width="4" fill="none" opacity=".75"><path d="M400 270 330 210 345 150 250 95M400 270l85-45 20-60 110-50M400 270l-90 50-70-15-120 60M400 270l75 60 80-10 110 65"/></g>${[[150,190,24],[640,235,30],[270,345,18],[520,120,16],[720,350,22],[60,330,16]].map(([x,y,r])=>`<g transform="translate(${x} ${y})"><path d="M0 ${-r*1.5}V${r*1.5}M${-r*1.5} 0H${r*1.5}M${-r} ${-r}L${r} ${r}M${r} ${-r}L${-r} ${r}" stroke="#d08bff" stroke-width="4"/><circle r="${r}" fill="#7a2bbd"/></g>`).join("")}`),
+  };
+})();
+
+/* ───────────── Música: coro sintetizado, composición original ───────────── */
+const MUSICA = {
+  volumen: 1, duracion: 6.5,       // segundos por acorde
+  // notas MIDI: bajo, tenor, contralto, soprano y voz aguda
+  acordes: [[38,50,57,65,69],[34,50,58,65,70],[41,53,60,65,72],[36,52,60,67,72],[43,50,58,67,74],[38,53,57,69,74],[33,52,57,67,73],[33,52,57,64,73]],
+};
+function crearCoro(ctx){            // devuelve {salida, cantar(acorde, inicio)}
+  const g = (v,dest) => { const n=ctx.createGain(); n.gain.value=v; n.connect(dest); return n; };
+  const salida = g(0,ctx.destination), voces = ctx.createGain(); let bus;
+  // Formantes de una vocal «a» cantada
+  [[620,5,1],[1080,7,.5],[2500,9,.16],[3100,10,.07]].forEach(([f,q,v]) => { const b=ctx.createBiquadFilter(); b.type="bandpass"; b.frequency.value=f; b.Q.value=q; voces.connect(b); b.connect(g(v*2.4,mezcla())); });
+  const cuerpo = ctx.createBiquadFilter(); cuerpo.type="lowpass"; cuerpo.frequency.value=420; voces.connect(cuerpo); cuerpo.connect(g(.5,mezcla()));
+  function mezcla(){       // señal directa + eco de catedral
+    if (bus) return bus;
+    bus = ctx.createGain(); bus.connect(g(.5,salida));
+    const c = ctx.createConvolver(), n = ctx.sampleRate*3.5|0, ir = ctx.createBuffer(2,n,ctx.sampleRate);
+    for (let k=0;k<2;k++){ const d=ir.getChannelData(k); let y=0; for (let i=0;i<n;i++){ y+=.35*((Math.random()*2-1)-y); d[i]=y*(1-i/n)**3; } }
+    c.buffer = ir; bus.connect(c); c.connect(g(.8,salida)); return bus;
+  }
+  const vibratos = [4.7,5.3].map(f => { const o=ctx.createOscillator(), v=ctx.createGain(); o.frequency.value=f; v.gain.value=9; o.connect(v); o.start(); return v; });
+  return { salida, cantar(acorde, t){
+    const d = MUSICA.duracion;
+    acorde.forEach((m,k) => {
+      const e = ctx.createGain(), nivel = [.10,.09,.08,.07,.05][k], r = t+k*.12;
+      e.gain.setValueAtTime(0,r); e.gain.linearRampToValueAtTime(nivel,r+1.8); e.gain.setValueAtTime(nivel,r+d-1); e.gain.linearRampToValueAtTime(0,r+d+1.6);
+      e.connect(voces);
+      [-8,7].forEach((c,i) => { const o=ctx.createOscillator(); o.type="sawtooth"; o.frequency.value=440*2**((m-69)/12); o.detune.value=c+Math.random()*4-2; vibratos[i].connect(o.detune); o.connect(e); o.start(r); o.stop(r+d+1.7);
+        o.onended = () => { vibratos[i].disconnect(o.detune); if (i) e.disconnect(); }; });
+    });
+  } };
+}
+const musica = { ctx:null, coro:null, suena:false, n:0, prox:0,
+  poner(si){
+    const AC = window.AudioContext||window.webkitAudioContext; if (!AC) return;
+    if (!this.ctx){ if (!si) return; this.ctx=new AC(); this.coro=crearCoro(this.ctx); setInterval(()=>this.paso(),500); }
+    this.suena = si; const c=this.ctx, v=this.coro.salida.gain;
+    v.cancelScheduledValues(c.currentTime); v.setTargetAtTime(si?MUSICA.volumen:0,c.currentTime,si?.6:.12);
+    if (si){ c.resume(); this.paso(); } else setTimeout(()=>{ if (!this.suena) c.suspend(); },700);
+    $("bMusica").setAttribute("aria-pressed",si);
+    try { localStorage.setItem("cronos-musica",si?"si":"no"); } catch(e){}
+  },
+  paso(){                           // programa el siguiente acorde con antelación
+    if (!this.suena) return;
+    const ahora=this.ctx.currentTime; if (this.prox<ahora) this.prox=ahora+.1;
+    while (this.prox<ahora+3){ this.coro.cantar(MUSICA.acordes[this.n++%MUSICA.acordes.length],this.prox); this.prox+=MUSICA.duracion; }
+  }
+};
+
+/* ───────────── Eventos ───────────── */
+if (typeof document!=="undefined"){
+  $("modo").innerHTML = Object.entries(MODOS).map(([k,m])=>`<option value="${k}">${m.menu}</option>`).join("");
+  $("modo").value = modo;
+  $("modo").onchange = e => { const v=e.target.value; confirmar(`¿Cambiar a ${MODOS[v].menu}?`, ()=>{ modo=v; empezar(); }, ()=>{ $("modo").value=modo; }); };
+  $("bNueva").onclick = () => confirmar("¿Empezar otra partida?", empezar);
+  $("bReglas").onclick = () => { $("dReglas").showModal(); $("dReglas").scrollTop=0; };
+  $("relevoBoton").onclick = () => { $("relevo").hidden=true; $("tablero").inert=false; oculta=bloqueado=false; pintar(); };
+  $("mano").onclick = e => {
+    if (bloqueado || fin) return;
+    const c=e.target.closest("[data-i]"), b=e.target.closest("button");
+    if (c){ elegida = +c.dataset.i===elegida ? -1 : +c.dataset.i; pintar(); }
+    else if (b && elegida>=0) ejecutar({ i:elegida, descarta:b.id==="bDesc" });
+  };
+  for (const d of document.querySelectorAll("dialog")) d.addEventListener("click", e => {
+    if (e.target===d && d.id==="dReglas" || e.target.closest("[data-cerrar]")) d.close();
+    else if (e.target.closest("[data-otra]")) empezar();
+  });
+  // Los navegadores solo permiten sonido tras el primer toque
+  let quiere=true; try { quiere = localStorage.getItem("cronos-musica")!=="no"; } catch(e){}
+  $("bMusica").onclick = () => { quiere=false; musica.poner(!musica.suena); };
+  document.addEventListener("click", e => { if (quiere && !e.target.closest("#bMusica")){ quiere=false; musica.poner(true); } });
+  document.addEventListener("visibilitychange", () => { if (musica.suena) document.hidden ? musica.ctx.suspend() : musica.ctx.resume(); });
+  const dibujos = Object.entries(ESCENAS).map(([k,v]) => `<div class="${k}">${v}</div>`).join("");
+  for (const d of document.querySelectorAll(".escena")) d.innerHTML = dibujos;
+  guia(); empezar();
+}
+</script>
+</body>
+</html>
