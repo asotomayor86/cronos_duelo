@@ -11,6 +11,12 @@ const recordar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const recuerdo = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const descartes = (n) => (n > 1 ? `descarta ${n} cartas` : "descarta una carta");
 const PAUSA_FINAL = 2800; // ms para ver la última carta y el destello de la barra decisiva antes de mostrar el resultado
+// Partida sin sala en curso, para retomarla al recargar: { modo, S } si es local o { modo, sala } si la lleva el servidor
+const EN_CURSO = "cronos-partida";
+const guardar = (g) => recordar(EN_CURSO, JSON.stringify(g));
+const olvidar = () => { try { localStorage.removeItem(EN_CURSO); } catch {} };
+const enCurso = () => { try { const g = JSON.parse(recuerdo(EN_CURSO)); return MODOS[g?.modo] && (g.S || g.sala) ? g : null; } catch { return null; } };
+const esHub = () => /(^|\.)gamehub\.family$/.test(location.hostname);
 const claveSala = (codigo) => `cronos-sala-${codigo}`;
 
 async function api(ruta, ficha, cuerpo) {
@@ -48,12 +54,13 @@ export default function Juego({ invitacion, hub, bots }) {
   const [nota, setNota] = useState("");
   const [sinSesion, setSinSesion] = useState(false);
   const [eligeBot, setEligeBot] = useState(!!bots);
-  const [enHub, setEnHub] = useState(false);         // servido bajo gamehub.family
+  const [continuar, setContinuar] = useState(null);  // partida a medias que se ofrece al elegir rival
+  const [enHub, setEnHub] = useState(null);         // servido bajo gamehub.family
   const [error, setError] = useState("");
   const [codigo, setCodigo] = useState(invitacion || "");
   const [ocupado, setOcupado] = useState(false);
   const [copiado, setCopiado] = useState(false);
-  const relojes = useRef([]), ultima = useRef({ version: 0, ronda: 0 }), cambio = useRef(0), intento = useRef(0), finAntes = useRef(null);
+  const relojes = useRef([]), ultima = useRef({ version: 0, ronda: 0 }), cambio = useRef(0), intento = useRef(0), finAntes = useRef(null), jugada = useRef("");
 
   const soltar = useCallback(() => { setElegida(-1); setMarcadas(null); }, []);
   const online = modo === "online", enLinea = online || !!sala; // las partidas contra bots con cuenta del hub también van por el servidor
@@ -63,17 +70,37 @@ export default function Juego({ invitacion, hub, bots }) {
   const parar = () => { relojes.current.forEach(clearTimeout); relojes.current = []; };
 
   /* ── Partidas en este dispositivo ── */
+  // En el GameHub no hay selector de modo: sin sala, se elige bot
+  function elegirRival(g = null) {
+    parar(); intento.current++; finAntes.current = null;
+    setSala(null); setS(null); setFin(null); setVerFin(false); setRelevo(null); setNota(""); setAviso(null); soltar();
+    setContinuar(g); setEligeBot(true);
+  }
+  async function reanudar(g) {
+    history.replaceState(null, "", `${BASE}/`); setEligeBot(false); setModo(g.modo); setBloqueado(true);
+    if (g.S) { setS(g.S); turnoNuevo(g.S, g.modo, "turno"); return; }
+    const k = ++intento.current;
+    try {
+      const { vista } = await api(`partidas/${g.sala.codigo}`, g.sala.ficha);
+      if (k !== intento.current) return;
+      ultima.current = { version: 0, ronda: 0 }; setSala(g.sala); recibir(vista);
+    } catch (e) {
+      if (k !== intento.current) return;
+      if (e.estado !== 404 && e.estado !== 403) return elegirRival(g);
+      olvidar(); if (esHub()) elegirRival(); else empezar("dos");
+    }
+  }
   function empezar(m = modo) {
-    parar(); intento.current++; finAntes.current = null; setEligeBot(false); setNota(""); setSala(null); setSalaHub(null); setError(""); setFin(null); setVerFin(false); soltar(); setModo(m); setPartida((p) => p + 1);
+    olvidar(); parar(); intento.current++; finAntes.current = null; setEligeBot(false); setNota(""); setSala(null); setSalaHub(null); setError(""); setFin(null); setVerFin(false); soltar(); setModo(m); setPartida((p) => p + 1);
     if (invitacion || hub || bots || m === "online") history.replaceState(null, "", `${BASE}/`);
     if (m === "online") { setS(null); setAviso(null); setRelevo(null); setCodigo(""); return; }
-    if (MODOS[m].ia && /(^|\.)gamehub\.family$|^localhost$/.test(location.hostname)) return empezarBot(m);
+    if (MODOS[m].ia && (esHub() || location.hostname === "localhost")) return empezarBot(m);
     empezarLocal(m);
   }
   function empezarLocal(m) {
     const s = crearEstado(CONFIG.ventajaIA[m] || 0);
     setS(s); setAviso(null);
-    turnoNuevo(s, m, "inicio");
+    guardar({ modo: m, S: s }); turnoNuevo(s, m, "inicio");
   }
   // Con la cuenta del GameHub la partida la arbitra el servidor y cuenta en las estadísticas
   async function empezarBot(m) {
@@ -83,7 +110,8 @@ export default function Juego({ invitacion, hub, bots }) {
       const d = await api("bot", null, { bot: m });
       if (g !== intento.current) return;
       ultima.current = { version: 0, ronda: 0 };
-      setSala({ codigo: d.vista.codigo, ficha: d.ficha, bot: true }); mostrar(d);
+      const nueva = { codigo: d.vista.codigo, ficha: d.ficha, bot: true };
+      guardar({ modo: m, sala: nueva }); setSala(nueva); mostrar(d);
     } catch (e) {
       if (g !== intento.current) return;
       setNota(e.estado === 401 ? "Sin sesión en el GameHub: esta partida no contará en las estadísticas." : "No hay conexión con el servidor: esta partida no contará en las estadísticas.");
@@ -102,12 +130,22 @@ export default function Juego({ invitacion, hub, bots }) {
     const f = aplicar(s, a);
     setAviso({ quien: q, texto: `${a.descarta ? descartes(a.cartas?.length) : CARTAS[id].nombre}, ${resumen(e)}.` });
     soltar(); setBloqueado(true); setS(s); setFin(f);
+    if (f) olvidar(); else guardar({ modo: m, S: s });
     if (f) terminar();
     else if (m === "dos") despues(() => turnoNuevo(s, m, "turno"), 1100);
     else turnoNuevo(s, m, "turno");
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { setEnHub(/(^|\.)gamehub\.family$/.test(location.hostname)); if (hub) entrarHub(); else if (!invitacion && !bots) empezar("dos"); else { const f = recuerdo(claveSala(invitacion)); if (f) setSala({ codigo: invitacion, ficha: f }); } return parar; }, []);
+  useEffect(() => {
+    setEnHub(esHub());
+    const g = enCurso();
+    if (hub) entrarHub();
+    else if (invitacion) { const f = recuerdo(claveSala(invitacion)); if (f) setSala({ codigo: invitacion, ficha: f }); }
+    else if (bots) setContinuar(g);
+    else if (g) reanudar(g);
+    else if (esHub()) elegirRival();
+    else empezar("dos");
+    return parar; }, []);
 
   /* ── Partida online ── */
   const recibir = useCallback((v) => {
@@ -115,7 +153,11 @@ export default function Juego({ invitacion, hub, bots }) {
     if (v.version <= ultima.current.version) return;
     if (v.ronda !== ultima.current.ronda) { parar(); setPartida((p) => p + 1); setVerFin(false); }
     ultima.current = { version: v.version, ronda: v.ronda }; cambio.current = Date.now();
-    setS(v.S); soltar(); setBloqueado(!v.unido || v.S.turno !== 0 || !!v.fin);
+    if (v.fin && enCurso()?.sala?.codigo === v.codigo) olvidar();
+    const huella = JSON.stringify([v.ronda, v.S.turno, v.S.linea.length, v.S.j[0].mano]); // no soltar la carta elegida si no ha cambiado la jugada
+    if (huella !== jugada.current) soltar();
+    jugada.current = huella;
+    setS(v.S); setBloqueado(!v.unido || v.S.turno !== 0 || !!v.fin);
     setAviso(v.ultimo && { quien: v.ultimo.quien, texto: `${v.ultimo.descarta ? descartes(+v.ultimo.descarta) : CARTAS[v.ultimo.id].nombre}, ${resumen(v.ultimo.efecto)}.` });
     if (v.fin && !finAntes.current) terminar();
     finAntes.current = v.fin; setFin(v.fin);
@@ -209,14 +251,14 @@ export default function Juego({ invitacion, hub, bots }) {
   return <>
     <header><div className="cab">
       <h1>Cronos: {enHub ? <a href={`${GAMEHUB}/hub`}>‹ GameHub</a> : <span>Duelo Temporal</span>}</h1>
-      <label className="modo"><span>Modo</span> <select id="modo" value={modo} onChange={(e) => { const m = e.target.value; confirmar(`¿Cambiar a ${MODOS[m].menu}?`, () => empezar(m)); }}>
+      {enHub === false && <label className="modo"><span>Modo</span> <select id="modo" value={modo} onChange={(e) => { const m = e.target.value; confirmar(`¿Cambiar a ${MODOS[m].menu}?`, () => empezar(m)); }}>
         {Object.entries(MODOS).map(([k, m]) => <option key={k} value={k}>{m.menu}</option>)}
-      </select></label>
+      </select></label>}
       <button className="boton" id="bMusica" aria-pressed={suena} aria-label="Música de coro" title="Música de coro" onClick={() => musica.poner(!musica.suena)}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" fill="currentColor" /><circle cx="17" cy="16" r="3" fill="currentColor" /><path className="no" d="M3 3l18 18" stroke="#f0604f" strokeWidth="3" /></svg>
       </button>
       <button className="boton" id="bReglas" aria-label="Reglas" onClick={() => setVerGuia(true)}><span className="largo">Reglas</span><span className="corto">?</span></button>
-      {!salaHub && <button className="boton" id="bNueva" aria-label="Nueva partida" onClick={() => confirmar("¿Empezar otra partida?", () => empezar())}><span className="largo">Nueva partida</span><svg className="corto" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5" /></svg></button>}
+      {!salaHub && <button className="boton" id="bNueva" aria-label="Nueva partida" onClick={() => confirmar("¿Empezar otra partida?", () => { if (enHub) { olvidar(); elegirRival(); } else empezar(); })}><span className="largo">Nueva partida</span><svg className="corto" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5" /></svg></button>}
     </div></header>
 
     <Escena id="fondo" />
@@ -263,8 +305,10 @@ export default function Juego({ invitacion, hub, bots }) {
     {tapado && <div id="relevo"><Escena /><div className="panel">
       {eligeBot ? <>
         <h2>Elige rival</h2>
+        {continuar && <button className="boton principal ancho" id="bContinuar" onClick={() => reanudar(continuar)}>Continuar la partida{MODOS[continuar.modo].ia && ` contra ${MODOS[continuar.modo].nombre}`}</button>}
         {Object.entries(MODOS).filter(([, m]) => m.ia).map(([k, m], i) => <button key={k} className="boton ancho bot" id={k} onClick={() => empezar(k)}>
           <b>{i + 1}. {m.nombre}</b><small>{m.guia[0].toUpperCase() + m.guia.slice(1)}</small></button>)}
+        {enHub && <a className="nota" href={`${GAMEHUB}/hub`}>¿Contra alguien de la familia? Abre una sala desde el GameHub</a>}
       </> : relevo ? <>
         <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M25 10h50M25 90h50M32 10c0 25 36 28 36 40S32 65 32 90M68 10c0 25-36 28-36 40s36 15 36 40" /><path d="M42 80h16" strokeWidth="8" /></svg>
         <h2>{relevo === "inicio" ? "Empieza" : "Turno de"} {nombre(S.turno)}</h2>
