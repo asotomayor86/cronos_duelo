@@ -10,6 +10,7 @@ import { Carta, Dialogo, Escena, Guia, Linea, Marcador, resumen, signo } from ".
 const recordar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const recuerdo = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const descartes = (n) => (n > 1 ? `descarta ${n} cartas` : "descarta una carta");
+const PAUSA_FINAL = 3800; // ms con la barra decisiva destellando antes de mostrar el resultado
 const claveSala = (codigo) => `cronos-sala-${codigo}`;
 
 async function api(ruta, ficha, cuerpo) {
@@ -52,17 +53,18 @@ export default function Juego({ invitacion, hub, bots }) {
   const [codigo, setCodigo] = useState(invitacion || "");
   const [ocupado, setOcupado] = useState(false);
   const [copiado, setCopiado] = useState(false);
-  const relojes = useRef([]), ultima = useRef({ version: 0, ronda: 0 }), cambio = useRef(0), intento = useRef(0);
+  const relojes = useRef([]), ultima = useRef({ version: 0, ronda: 0 }), cambio = useRef(0), intento = useRef(0), finAntes = useRef(null);
 
   const soltar = useCallback(() => { setElegida(-1); setMarcadas(null); }, []);
   const online = modo === "online", enLinea = online || !!sala; // las partidas contra bots con cuenta del hub también van por el servidor
   const nombre = (q) => (q ? (online && red.hub?.rival) || MODOS[modo].nombre : modo === "dos" ? "Jugador 1" : "Tú");
   const despues = (f, ms) => relojes.current.push(setTimeout(f, ms));
+  const terminar = () => { scrollTo({ top: 0, behavior: "smooth" }); despues(() => setVerFin(true), PAUSA_FINAL); };
   const parar = () => { relojes.current.forEach(clearTimeout); relojes.current = []; };
 
   /* ── Partidas en este dispositivo ── */
   function empezar(m = modo) {
-    parar(); intento.current++; setEligeBot(false); setNota(""); setSala(null); setSalaHub(null); setError(""); setFin(null); setVerFin(false); soltar(); setModo(m); setPartida((p) => p + 1);
+    parar(); intento.current++; finAntes.current = null; setEligeBot(false); setNota(""); setSala(null); setSalaHub(null); setError(""); setFin(null); setVerFin(false); soltar(); setModo(m); setPartida((p) => p + 1);
     if (invitacion || hub || bots || m === "online") history.replaceState(null, "", `${BASE}/`);
     if (m === "online") { setS(null); setAviso(null); setRelevo(null); setCodigo(""); return; }
     if (MODOS[m].ia && /(^|\.)gamehub\.family$|^localhost$/.test(location.hostname)) return empezarBot(m);
@@ -100,7 +102,7 @@ export default function Juego({ invitacion, hub, bots }) {
     const f = aplicar(s, a);
     setAviso({ quien: q, texto: `${a.descarta ? descartes(a.cartas?.length) : CARTAS[id].nombre}, ${resumen(e)}.` });
     soltar(); setBloqueado(true); setS(s); setFin(f);
-    if (f) despues(() => setVerFin(true), 900);
+    if (f) terminar();
     else if (m === "dos") despues(() => turnoNuevo(s, m, "turno"), 1100);
     else turnoNuevo(s, m, "turno");
   }
@@ -111,11 +113,12 @@ export default function Juego({ invitacion, hub, bots }) {
   const recibir = useCallback((v) => {
     setRed({ unido: v.unido, ausente: v.ausente, revancha: v.revancha, hub: v.hub }); setError("");
     if (v.version <= ultima.current.version) return;
-    if (v.ronda !== ultima.current.ronda) { setPartida((p) => p + 1); setVerFin(false); }
+    if (v.ronda !== ultima.current.ronda) { parar(); setPartida((p) => p + 1); setVerFin(false); }
     ultima.current = { version: v.version, ronda: v.ronda }; cambio.current = Date.now();
     setS(v.S); soltar(); setBloqueado(!v.unido || v.S.turno !== 0 || !!v.fin);
     setAviso(v.ultimo && { quien: v.ultimo.quien, texto: `${v.ultimo.descarta ? descartes(+v.ultimo.descarta) : CARTAS[v.ultimo.id].nombre}, ${resumen(v.ultimo.efecto)}.` });
-    setFin((antes) => { if (v.fin && !antes) setTimeout(() => setVerFin(true), 900); return v.fin; });
+    if (v.fin && !finAntes.current) terminar();
+    finAntes.current = v.fin; setFin(v.fin);
   }, [soltar]);
 
   useEffect(() => {
@@ -222,6 +225,7 @@ export default function Juego({ invitacion, hub, bots }) {
         <section className="marcadores" aria-label="Marcadores">{S.j.map((j, k) => {
           const mio = k === S.turno;
           return <Marcador key={k} nombre={nombre(k)} activo={mio && !fin} estado={j}
+            destello={fin && (fin.motivo === "puntos" ? k === fin.gana && "cronos" : k !== fin.gana && "paradoja")}
             cronos={previa && mio ? j.cronos + previa.cronos : j.cronos}
             paradoja={previa ? Math.max(0, j.paradoja + (mio ? previa.paradoja : previa.rival)) : j.paradoja} />;
         })}</section>
@@ -242,13 +246,16 @@ export default function Juego({ invitacion, hub, bots }) {
           {S.j[q].mano.map((id, i) => oculta
             ? <div key={i} className="dorso" role="img" aria-label="Carta oculta" />
             : <Carta key={i} id={id} elegida={!marcadas && i === elegida} marcada={descartando && marcadas.includes(i)} libre={!!libre} vetada={libre && !marcadas && prohibida(S, i)} sinergia={libre && !marcadas && sinergia(S.linea, id)} alPulsar={() => (marcadas ? marcar(i) : setElegida(i === elegida ? -1 : i))} />)}
-          <div className="acciones">
+          <div className="acciones">{fin ? <>
+            <button className="boton principal" id="bResultado" onClick={() => { parar(); setVerFin(true); }}>Ver resultado</button>
+            {enHub && <a className="boton" href={`${GAMEHUB}/hub`}>Volver al GameHub</a>}
+          </> : <>
             {descartando ? <button className="boton" id="bCancelar" onClick={soltar}>Cancelar</button>
               : <button className="boton principal" id="bJugar" disabled={!previa || vetada} onClick={() => actuar({ i: elegida })}>Jugar</button>}
             {CONFIG.descarte !== null && <button className={`boton ${descartando ? "principal" : ""}`} id="bDesc" disabled={!libre || (descartando && !marcadas.length)}
               onClick={() => (descartando ? actuar({ descarta: true, cartas: marcadas }) : (setElegida(-1), setMarcadas([])))}>
               Descartar<small>{descartando ? `${marcadas.length} de ${S.j[q].mano.length}` : `${signo(CONFIG.descarte)} Paradoja`}</small></button>}
-          </div>
+          </>}</div>
         </section>
       </>}
     </main>
@@ -311,6 +318,7 @@ export default function Juego({ invitacion, hub, bots }) {
       <div className="pie">{online && red.hub?.terminada ? <a className="boton principal" id="aFin" href={`${GAMEHUB}/salas`}>Volver al GameHub</a> : online
         ? <button className="boton principal" id="bRevancha" disabled={red.revancha[0]} onClick={() => enviar({ accion: "revancha" })}>{red.revancha[0] ? "Esperando al rival…" : red.hub ? "Siguiente partida" : red.revancha[1] ? "Aceptar revancha" : "Pedir revancha"}</button>
         : <button className="boton principal" id="bOtra" onClick={() => empezar()}>Jugar otra vez</button>}
+        {enHub && !(online && red.hub?.terminada) && <a className="boton" id="aVolver" href={`${GAMEHUB}/hub`}>Volver al GameHub</a>}
         <button className="boton" onClick={() => setVerFin(false)}>Ver el tablero</button></div></>}</Dialogo>
   </>;
 }

@@ -20,20 +20,20 @@ export const Escena = ({ id }) => (
   </div>
 );
 
-function Barra({ clase, titulo, de, valor, previo, max }) {
+function Barra({ destello, clase, titulo, de, valor, previo, max }) {
   const w = (x) => Math.min(100, (x / max) * 100) + "%";
   return <>
-    <div className="dato"><span>{titulo}</span><b>{valor}{previo !== valor && ` → ${previo}`} / {max}</b></div>
-    <div className={`barra ${clase}`} role="progressbar" aria-label={`${titulo} de ${de}`} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(valor, max)}>
+    <div className={`dato ${destello ? "decisivo" : ""}`}><span>{titulo}</span><b>{valor}{previo !== valor && ` → ${previo}`} / {max}</b></div>
+    <div className={`barra ${clase} ${destello ? "destello" : ""}`} role="progressbar" aria-label={`${titulo} de ${de}`} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(valor, max)}>
       <i className="previa" style={{ width: w(Math.max(valor, previo)) }} /><i style={{ width: w(Math.min(valor, previo)) }} />
     </div>
   </>;
 }
-export function Marcador({ nombre, activo, estado, cronos, paradoja }) {
+export function Marcador({ destello, nombre, activo, estado, cronos, paradoja }) {
   return <div className={`marcador ${activo ? "activo" : ""}`}>
     <h2>{nombre}{activo && <small>En turno</small>}</h2>
-    <Barra clase="verde" titulo="Cronos" de={nombre} valor={estado.cronos} previo={cronos} max={CONFIG.metaCronos} />
-    <Barra clase="roja" titulo="Paradoja" de={nombre} valor={estado.paradoja} previo={paradoja} max={CONFIG.limiteParadoja} />
+    <Barra destello={destello === "cronos"} clase="verde" titulo="Cronos" de={nombre} valor={estado.cronos} previo={cronos} max={CONFIG.metaCronos} />
+    <Barra destello={destello === "paradoja"} clase="roja" titulo="Paradoja" de={nombre} valor={estado.paradoja} previo={paradoja} max={CONFIG.limiteParadoja} />
   </div>;
 }
 
