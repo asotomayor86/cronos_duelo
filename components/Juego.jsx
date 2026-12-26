@@ -307,7 +307,7 @@ export default function Juego({ invitacion, hub, bots }) {
         <h2>Elige rival</h2>
         {continuar && <button className="boton principal ancho" id="bContinuar" onClick={() => reanudar(continuar)}>Continuar la partida{MODOS[continuar.modo].ia && ` contra ${MODOS[continuar.modo].nombre}`}</button>}
         {Object.entries(MODOS).filter(([, m]) => m.ia).map(([k, m], i) => <button key={k} className="boton ancho bot" id={k} onClick={() => empezar(k)}>
-          <b>{i + 1}. {m.nombre}</b><small>{m.guia[0].toUpperCase() + m.guia.slice(1)}</small></button>)}
+          <img src={`${BASE}/bots/${k}.svg`} alt="" width="52" height="52" /><b>{i + 1}. {m.nombre}</b><small>{m.guia[0].toUpperCase() + m.guia.slice(1)}</small></button>)}
         {enHub && <a className="nota" href={`${GAMEHUB}/hub`}>¿Contra alguien de la familia? Abre una sala desde el GameHub</a>}
       </> : relevo ? <>
         <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M25 10h50M25 90h50M32 10c0 25 36 28 36 40S32 65 32 90M68 10c0 25-36 28-36 40s36 15 36 40" /><path d="M42 80h16" strokeWidth="8" /></svg>
