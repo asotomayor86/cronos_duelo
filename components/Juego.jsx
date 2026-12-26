@@ -357,7 +357,7 @@ export default function Juego({ invitacion, hub, bots }) {
       <div className="tabla"><table style={{ marginTop: 12 }}><thead><tr><th></th><th>Cronos</th><th>Paradoja</th></tr></thead>
         <tbody>{S.j.map((j, k) => <tr key={k}><td>{nombre(k)}</td><td>{j.cronos}</td><td>{j.paradoja}</td></tr>)}</tbody></table></div>
       {red.hub && enLinea && <p style={{ marginTop: 12 }} id="serie">{red.hub.meta > 1 && <><b>Serie: {red.hub.victorias.join(" – ")}</b>{red.hub.terminada ? "." : `. Gana quien llegue a ${red.hub.meta} victorias.`}<br /></>}
-        {red.hub.guardado ? "Resultado guardado en el GameHub." : "Guardando el resultado en el GameHub…"}</p>}
+        {!red.hub.terminada ? "Se guardará una sola victoria, la de quien gane la serie." : red.hub.guardado ? "Resultado guardado en el GameHub." : "Guardando el resultado en el GameHub…"}</p>}
       {online && !red.hub && red.revancha[1] && !red.revancha[0] && <p style={{ marginTop: 12 }}><b>Tu rival quiere la revancha.</b></p>}
       <div className="pie">{online && red.hub?.terminada ? <a className="boton principal" id="aFin" href={`${GAMEHUB}/salas`}>Volver al GameHub</a> : online
         ? <button className="boton principal" id="bRevancha" disabled={red.revancha[0]} onClick={() => enviar({ accion: "revancha" })}>{red.revancha[0] ? "Esperando al rival…" : red.hub ? "Siguiente partida" : red.revancha[1] ? "Aceptar revancha" : "Pedir revancha"}</button>

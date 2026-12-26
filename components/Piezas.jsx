@@ -105,6 +105,6 @@ export function Guia({ alCerrar }) {
     <h3>2 Jugadores</h3><ul>
       <li><b>En un dispositivo:</b> tras cada turno, una pantalla oculta las cartas hasta que lo tenga el otro jugador.</li>
       <li><b>Online:</b> crea una partida y envía el enlace o el código. Cada jugador ve solo su mano. Si se corta la conexión, vuelve a abrir el enlace en el mismo navegador. Las partidas sin actividad caducan a los 2 días.</li>
-      <li><b>GameHub:</b> crea allí una sala con dos jugadores. El resultado cuenta en las estadísticas de la familia.</li></ul>
+      <li><b>GameHub:</b> crea allí una sala con dos jugadores. El resultado cuenta en las estadísticas de la familia. Una serie a varias victorias cuenta como una sola.</li></ul>
   </>;
 }
